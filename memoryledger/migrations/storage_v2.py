@@ -143,7 +143,7 @@ class StorageV2Migration:
         for legacy_dir in legacy_dirs:
             for path in sorted(legacy_dir.rglob("*")):
                 if path.is_file():
-                    result[str(path.relative_to(storage_dir))] = hashlib.sha256(
+                    result[path.relative_to(storage_dir).as_posix()] = hashlib.sha256(
                         path.read_bytes()
                     ).hexdigest()
         return result
