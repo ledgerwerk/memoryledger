@@ -53,7 +53,16 @@ def command_tree() -> dict[str, Any]:
 
 
 def _options(command: Any) -> list[Any]:
-    return [parameter for parameter in command.params if getattr(parameter, "opts", [])]
+    return [
+        parameter
+        for parameter in command.params
+        if getattr(parameter, "opts", [])
+        and not getattr(parameter, "hidden", False)
+        and not (
+            getattr(parameter, "name", "") == "json_output"
+            and "--json" in getattr(parameter, "opts", [])
+        )
+    ]
 
 
 def validate() -> tuple[dict[str, Any], list[str]]:

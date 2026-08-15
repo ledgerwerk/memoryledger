@@ -22,5 +22,9 @@ aliases remain for compatibility and are hidden from normal help:
 | `storage recover`                       | `migrate recover storage-layout`     |
 | `storage cleanup-legacy`                | `migrate cleanup storage-layout`     |
 
+Command-local `--json` options are deprecated compatibility aliases. Use the
+global form, `memoryledger --json <command>`, which always emits the
+`ledgerwerk.cli.v1` envelope.
+
 Release records are the source for deprecation release dates; no removal date is
 promised here.

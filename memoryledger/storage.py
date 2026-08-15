@@ -266,7 +266,11 @@ def load_config(start: Path | None = None) -> Config:
 
 
 def init_workspace(
-    project_name: str | None, memoryledger_dir: str, hidden_config: bool
+    project_name: str | None,
+    memoryledger_dir: str = ".memoryledger",
+    hidden_config: bool = False,
+    *,
+    root: Path | None = None,
 ) -> Config:
     if memoryledger_dir != ".memoryledger" or hidden_config:
         raise MemoryledgerError(
@@ -275,7 +279,7 @@ def init_workspace(
         )
     from .project import init_canonical_workspace, workspace_as_compat_config
 
-    return workspace_as_compat_config(init_canonical_workspace(project_name))
+    return workspace_as_compat_config(init_canonical_workspace(project_name, root=root))
 
 
 def ensure_storage(config: Config) -> None:
@@ -574,7 +578,11 @@ class Store:
 
     def storage_v2_plan(self) -> dict[str, object]:
         base = self.config.storage_dir / "memories"
-        legacy = sorted(path.parent for path in base.glob("memory-*/memory.yaml"))
+        legacy = sorted(
+            path.parent
+            for path in base.glob("memory-*/memory.yaml")
+            if not path.parent.name.endswith(".legacy-backup")
+        )
         return {
             "legacy_memories": [path.name for path in legacy],
             "create": [str(base / f"{path.name}.md") for path in legacy],

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import click
 import typer
 from ledgercore.cli import (
     CommonCLIState,
@@ -17,6 +18,7 @@ from .cli_common import (
     emit_error,
     emit_success,
     resolve_global_state,
+    state_with_local_json,
     translate_error,
 )
 from .command_results import NextActionResult
@@ -103,23 +105,13 @@ def _json(data: object) -> None:
     typer.echo(json.dumps(data, indent=2, sort_keys=True))
 
 
-def _load() -> tuple[Any, Any]:
-    from .project import resolve_workspace, workspace_as_compat_config
-
-    workspace = resolve_workspace()
-    config = workspace_as_compat_config(workspace)
-    return config, Store(config)
-
-
-_GLOBAL_STATE: CommonCLIState | None = None
-
-
 def get_state(ctx: typer.Context | None = None) -> CommonCLIState:
-    """Get CLI state from Typer context or fall back to legacy global state."""
-    if ctx is not None and ctx.obj and "state" in ctx.obj:
-        return ctx.obj["state"]
-    if _GLOBAL_STATE is not None:
-        return _GLOBAL_STATE
+    """Get the one state object stored by the root Typer callback."""
+    current = ctx or click.get_current_context(silent=True)
+    while current is not None:
+        if current.obj and "state" in current.obj:
+            return current.obj["state"]
+        current = current.parent
     return CommonCLIState(tool="memoryledger", root=Path.cwd().resolve())
 
 
@@ -133,6 +125,11 @@ def _load_from_root(root: Path | None = None) -> tuple[Any, Any]:
     workspace = resolve_workspace(root)
     config = workspace_as_compat_config(workspace)
     return config, Store(config)
+
+
+def _load() -> tuple[Any, Any]:
+    """Load the workspace selected by the root CLI state."""
+    return _load_from_root(get_state().root)
 
 
 def _handle_error(exc: Exception, state: CommonCLIState | None = None) -> None:
@@ -205,14 +202,18 @@ def main(
 @app.command()
 def init(
     ctx: typer.Context,
-    project_name: str | None = None,
-    memoryledger_dir: str = ".memoryledger",
-    hidden_config: bool = False,
+    project_name: str | None = typer.Option(None, "--project-name"),
+    memoryledger_dir: str = typer.Option(
+        ".memoryledger", "--memoryledger-dir", hidden=True
+    ),
+    hidden_config: bool = typer.Option(False, "--hidden-config", hidden=True),
 ) -> None:
     """Initialize a new Memoryledger project."""
     state = get_state(ctx)
     try:
-        config = init_workspace(project_name, memoryledger_dir, hidden_config)
+        config = init_workspace(
+            project_name, memoryledger_dir, hidden_config, root=state.root
+        )
         emit_success(state, "init", result={"config_path": str(config.config_path)})
     except Exception as exc:
         _handle_error(exc, state)
@@ -463,6 +464,7 @@ def storage_cleanup_legacy(
 
 @memory_app.command("create")
 def memory_create(
+    ctx: typer.Context,
     kind: str = typer.Option(..., "--kind"),
     title: str = typer.Option(..., "--title"),
     text: str | None = typer.Option(None, "--text"),
@@ -475,11 +477,12 @@ def memory_create(
     section: str = typer.Option("", "--section"),
 ) -> None:
     """Create a candidate memory record."""
+    state = get_state(ctx)
     try:
         kind = _validate_choice("kind", kind, KINDS)
         scope = _validate_choice("scope", scope, SCOPES)
         render_target = _validate_choice("render_target", render_target, RENDER_TARGETS)
-        config, store = _load()
+        config, store = _load_from_root(state.root)
         validate_scope_path(config.root, scope_path)
         content = _read_input(text, file, stdin)
         memory = store.create(
@@ -492,9 +495,18 @@ def memory_create(
             render_target,
             section=section,
         )
-        typer.echo(memory.id)
+        emit_success(
+            state,
+            "memory create",
+            result={
+                "memory_id": memory.id,
+                "status": memory.status,
+                "version": memory.version,
+            },
+            human_output=memory.id,
+        )
     except Exception as exc:
-        _handle_error(exc)
+        _handle_error(exc, state)
 
 
 @memory_app.command("list")
@@ -523,26 +535,28 @@ def memory_list(
 
 @memory_app.command("show")
 def memory_show(
+    ctx: typer.Context,
     memory_id: str,
     content: bool = False,
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
     """Show one memory record and optionally its body."""
+    state = state_with_local_json(get_state(ctx), json_output)
     try:
-        _config, store = _load()
+        _config, store = _load_from_root(state.root)
         memory = store.get(memory_id)
         body = store.read_content(memory_id)
-        if json_output:
+        if state.json_output:
             data = memory.to_dict()
             if content:
                 data["content"] = body
-            _json(data)
+            emit_success(state, "memory show", result=data)
         else:
             typer.echo(f"{memory.id} {memory.status} {memory.kind} {memory.title}")
             if content:
                 typer.echo(body.rstrip())
     except Exception as exc:
-        _handle_error(exc)
+        _handle_error(exc, state)
 
 
 @memory_app.command("status", hidden=True)
@@ -578,6 +592,7 @@ def memory_edit(
 
 @memory_app.command("append")
 def memory_append(
+    ctx: typer.Context,
     memory_id: str,
     reason: str = typer.Option(..., "--reason"),
     text: str | None = typer.Option(None, "--text"),
@@ -585,14 +600,20 @@ def memory_append(
     stdin: bool = typer.Option(False, "--stdin"),
 ) -> None:
     """Append content to an existing memory record."""
+    state = get_state(ctx)
     try:
-        _config, store = _load()
+        _config, store = _load_from_root(state.root)
         memory = store.update_content(
             memory_id, _read_input(text, file, stdin), reason, append=True
         )
-        typer.echo(f"{memory.id} v{memory.version:04d}")
+        emit_success(
+            state,
+            "memory append",
+            result={"memory_id": memory.id, "version": memory.version},
+            human_output=f"{memory.id} v{memory.version:04d}",
+        )
     except Exception as exc:
-        _handle_error(exc)
+        _handle_error(exc, state)
 
 
 @memory_app.command("validate")
@@ -708,10 +729,12 @@ def review_list(json_output: bool = typer.Option(False, "--json")) -> None:
     return memory_list(status="candidate", json_output=json_output)
 
 
-def _review_bulk(status: str, reason: str, json_output: bool) -> None:
+def _review_bulk(
+    status: str, reason: str, state: CommonCLIState
+) -> list[str]:
     if not reason.strip():
         raise MemoryledgerError("MISSING_REASON", "bulk review requires --reason")
-    _config, store = _load()
+    _config, store = _load_from_root(state.root)
     changed: list[str] = []
     for memory in store.all_memories():
         if memory.status != "candidate":
@@ -719,52 +742,79 @@ def _review_bulk(status: str, reason: str, json_output: bool) -> None:
         transition(store, memory.id, status, reason)
         changed.append(memory.id)
     key = "accepted" if status == "accepted" else "rejected"
-    if json_output:
-        _json({key: changed})
-    else:
-        typer.echo("\n".join(changed))
+    return changed
 
 
 @review_app.command("accept")
 def review_accept(
+    ctx: typer.Context,
     memory_id: str | None = typer.Argument(None),
     all_candidates: bool = typer.Option(False, "--all"),
     reason: str = typer.Option(..., "--reason"),
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
     """Accept one candidate or all candidates with a reason."""
+    state = state_with_local_json(get_state(ctx), json_output)
     try:
         if all_candidates:
-            _review_bulk("accepted", reason, json_output)
+            changed = _review_bulk("accepted", reason, state)
+            emit_success(
+                state,
+                "review accept",
+                result={"accepted": changed},
+                human_output="\n".join(changed),
+            )
             return
         if memory_id is None:
             raise MemoryledgerError(
                 "MISSING_MEMORY_ID", "memory id is required unless --all is used"
             )
-        memory_status(memory_id, "accepted", reason)
+        _config, store = _load_from_root(state.root)
+        memory = transition(store, memory_id, "accepted", reason)
+        emit_success(
+            state,
+            "review accept",
+            result={"memory_id": memory.id, "status": memory.status, "version": memory.version},
+            human_output=memory.id,
+        )
     except Exception as exc:
-        _handle_error(exc)
+        _handle_error(exc, state)
 
 
 @review_app.command("reject")
 def review_reject(
+    ctx: typer.Context,
     memory_id: str | None = typer.Argument(None),
     all_candidates: bool = typer.Option(False, "--all"),
     reason: str = typer.Option(..., "--reason"),
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
     """Reject one candidate or all candidates with a reason."""
+    state = state_with_local_json(get_state(ctx), json_output)
     try:
         if all_candidates:
-            _review_bulk("rejected", reason, json_output)
+            changed = _review_bulk("rejected", reason, state)
+            emit_success(
+                state,
+                "review reject",
+                result={"rejected": changed},
+                human_output="\n".join(changed),
+            )
             return
         if memory_id is None:
             raise MemoryledgerError(
                 "MISSING_MEMORY_ID", "memory id is required unless --all is used"
             )
-        memory_status(memory_id, "rejected", reason)
+        _config, store = _load_from_root(state.root)
+        memory = transition(store, memory_id, "rejected", reason)
+        emit_success(
+            state,
+            "review reject",
+            result={"memory_id": memory.id, "status": memory.status, "version": memory.version},
+            human_output=memory.id,
+        )
     except Exception as exc:
-        _handle_error(exc)
+        _handle_error(exc, state)
 
 
 @review_app.command("archive", hidden=True)
@@ -802,27 +852,31 @@ def render(
 
 @app.command()
 def export(
+    ctx: typer.Context,
     out: Path | None = None,
     json_output: bool = typer.Option(False, "--json"),
     backup: bool = False,
     include_nested: bool = False,
 ) -> None:
     """Export generated artifacts to configured user/workspace destinations."""
+    state = state_with_local_json(get_state(ctx), json_output)
     try:
-        config, _store = _load()
+        config, _store = _load_from_root(state.root)
         result = render_all(config)
         written = export_rendered(config, result, out, backup, include_nested)
-        if json_output:
-            _json({"written": [str(p) for p in written]})
-        else:
-            for path in written:
-                typer.echo(path)
+        emit_success(
+            state,
+            "export",
+            result={"written": [str(p) for p in written]},
+            human_output="\n".join(str(path) for path in written),
+        )
     except Exception as exc:
-        _handle_error(exc)
+        _handle_error(exc, state)
 
 
 @app.command()
 def finalize(
+    ctx: typer.Context,
     accept_all: bool = typer.Option(False, "--accept-all", "--accept-candidates"),
     reason: str = typer.Option("", "--reason"),
     render_step: bool = typer.Option(True, "--render/--no-render"),
@@ -833,8 +887,9 @@ def finalize(
     out: Path | None = None,
 ) -> None:
     """Accept candidates, build artifacts, and optionally export them."""
+    state = state_with_local_json(get_state(ctx), json_output)
     try:
-        config, store = _load()
+        config, store = _load_from_root(state.root)
         accepted: list[str] = []
         steps: list[str] = []
         if accept_all:
@@ -852,7 +907,7 @@ def finalize(
         if render_step or export_step:
             result = render_all(config)
         if render_step:
-            ensure_artifacts(resolve_workspace())
+            ensure_artifacts(resolve_workspace(state.root))
             rendered = [str(path) for path in write_rendered(config, result, out)]
             steps.append("render")
         if export_step:
@@ -867,14 +922,14 @@ def finalize(
             "exported": exported,
             "steps": steps,
         }
-        if json_output:
-            _json(data)
-        else:
-            for key in ("accepted", "rendered", "exported"):
-                for value in data[key]:
-                    typer.echo(value)
+        human = "\n".join(
+            str(value)
+            for key in ("accepted", "rendered", "exported")
+            for value in data[key]
+        )
+        emit_success(state, "finalize", result=data, human_output=human)
     except Exception as exc:
-        _handle_error(exc)
+        _handle_error(exc, state)
 
 
 @migrate_app.command("storage-v2", hidden=True)
@@ -929,7 +984,9 @@ def migrate_linked_docs_dir(
 
 
 @agents_app.command("plan")
-def agents_plan(json_output: bool = typer.Option(False, "--json")) -> None:
+def agents_plan(
+    ctx: typer.Context, json_output: bool = typer.Option(False, "--json", hidden=True)
+) -> None:
     """Print the canonical agent workflow commands."""
     data = {
         "commands": [
@@ -938,23 +995,35 @@ def agents_plan(json_output: bool = typer.Option(False, "--json")) -> None:
             "memoryledger export --output AGENTS.md",
         ]
     }
-    _json(data) if json_output else typer.echo(
-        "memoryledger preview --output -\nmemoryledger build\nmemoryledger export --output AGENTS.md"
+    state = state_with_local_json(get_state(ctx), json_output)
+    emit_success(
+        state,
+        "agents plan",
+        result=data,
+        human_output=(
+            "memoryledger preview --output -\nmemoryledger build\n"
+            "memoryledger export --output AGENTS.md"
+        ),
     )
 
 
 @agents_app.command("render", hidden=True)
-def agents_render(json_output: bool = typer.Option(False, "--json")) -> None:
+def agents_render(
+    ctx: typer.Context, json_output: bool = typer.Option(False, "--json", hidden=True)
+) -> None:
     render(json_output=json_output)
 
 
 @agents_app.command("export", hidden=True)
-def agents_export(json_output: bool = typer.Option(False, "--json")) -> None:
-    export(json_output=json_output)
+def agents_export(
+    ctx: typer.Context, json_output: bool = typer.Option(False, "--json", hidden=True)
+) -> None:
+    export(ctx, json_output=json_output)
 
 
 @agents_app.command("adopt")
 def agents_adopt(
+    ctx: typer.Context,
     target: Path = typer.Argument(Path("AGENTS.md")),
     apply: bool = typer.Option(False, "--apply"),
     backup: bool = typer.Option(False, "--backup"),
@@ -963,8 +1032,9 @@ def agents_adopt(
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
     """Preview or apply safe adoption of an existing AGENTS.md."""
+    state = state_with_local_json(get_state(ctx), json_output)
     try:
-        config, store = _load()
+        config, store = _load_from_root(state.root)
         path = target if target.is_absolute() else config.root / target
         try:
             path.resolve().relative_to(config.root.resolve())
@@ -988,55 +1058,62 @@ def agents_adopt(
                 "backup": str(backup_path),
                 "mutated": True,
             }
-        if json_output:
-            _json(data)
-        elif apply:
-            typer.echo("\n".join(ids))
-        else:
-            proposals = data.get("proposals", [])
-            for proposal in proposals if isinstance(proposals, list) else []:
-                if isinstance(proposal, dict):
-                    typer.echo(f"{proposal['kind']} {proposal['title']}")
+        emit_success(
+            state,
+            "agents adopt",
+            result=data,
+            human_output=(
+                "\n".join(ids)
+                if apply
+                else "\n".join(
+                    f"{proposal['kind']} {proposal['title']}"
+                    for proposal in data.get("proposals", [])
+                    if isinstance(proposal, dict)
+                )
+            ),
+        )
     except Exception as exc:
-        _handle_error(exc)
+        _handle_error(exc, state)
 
 
 @schema_app.command("values")
-def schema_values(json_output: bool = typer.Option(False, "--json")) -> None:
+def schema_values(
+    ctx: typer.Context, json_output: bool = typer.Option(False, "--json", hidden=True)
+) -> None:
     """Show supported enum values and aliases."""
+    state = state_with_local_json(get_state(ctx), json_output)
     data = _schema_values()
-    if json_output:
-        _json(data)
-    else:
-        for key, values in data.items():
-            typer.echo(f"{key}: {', '.join(values)}")
+    emit_success(
+        state,
+        "schema values",
+        result=data,
+        human_output="\n".join(f"{key}: {', '.join(values)}" for key, values in data.items()),
+    )
 
 
 @agents_app.command("verify-adoption")
 def agents_verify_adoption(
+    ctx: typer.Context,
     source: Path = typer.Option(..., "--source"),
-    json_output: bool = typer.Option(False, "--json"),
+    json_output: bool = typer.Option(False, "--json", hidden=True),
 ) -> None:
     """Verify adopted memories against an AGENTS.md source."""
+    state = state_with_local_json(get_state(ctx), json_output)
     try:
-        config, store = _load()
+        config, store = _load_from_root(state.root)
         path = source if source.is_absolute() else config.root / source
         data = verify_adoption(store, path)
-        if json_output:
-            _json(data)
-        else:
-            typer.echo("ok" if data["ok"] else "failed")
-            missing = data["missing_headings"]
-            if isinstance(missing, list) and missing:
-                typer.echo(
-                    "missing headings: " + ", ".join(str(item) for item in missing)
-                )
+        missing = data["missing_headings"]
+        human = "ok" if data["ok"] else "failed"
+        if isinstance(missing, list) and missing:
+            human += "\nmissing headings: " + ", ".join(str(item) for item in missing)
+        emit_success(state, "agents verify-adoption", result=data, human_output=human)
         if not data["ok"]:
             raise typer.Exit(1)
     except typer.Exit:
         raise
     except Exception as exc:
-        _handle_error(exc)
+        _handle_error(exc, state)
 
 
 @templates_app.command("list")
@@ -1251,6 +1328,7 @@ def memory_set_status(
 # -- memory update (canonical; memory edit is deprecated alias) --
 @memory_app.command("update")
 def memory_update(
+    ctx: typer.Context,
     memory_id: str,
     reason: str = typer.Option(..., "--reason"),
     text: str | None = typer.Option(None, "--text"),
@@ -1259,9 +1337,9 @@ def memory_update(
     section: str | None = typer.Option(None, "--section"),
 ) -> None:
     """Replace the body of a memory record."""
-    state = _get_state()
+    state = get_state(ctx)
     try:
-        _config, store = _load()
+        _config, store = _load_from_root(state.root)
         memory = store.update_content(
             memory_id, _read_input(text, file, stdin), reason, section=section
         )
@@ -1271,19 +1349,20 @@ def memory_update(
             result={"memory_id": memory.id, "version": memory.version},
         )
     except Exception as exc:
-        _handle_error(exc)
+        _handle_error(exc, state)
 
 
 # -- memory archive --
 @memory_app.command("archive")
 def memory_archive(
+    ctx: typer.Context,
     memory_id: str,
     reason: str = typer.Option(..., "--reason"),
 ) -> None:
     """Archive a memory record."""
-    state = _get_state()
+    state = get_state(ctx)
     try:
-        _config, store = _load()
+        _config, store = _load_from_root(state.root)
         from .review import transition
 
         memory = transition(store, memory_id, "archived", reason)
@@ -1304,7 +1383,7 @@ def memory_archive(
             ),
         )
     except Exception as exc:
-        _handle_error(exc)
+        _handle_error(exc, state)
 
 
 # -- preview (render without side effects) --
@@ -1318,15 +1397,18 @@ def preview(
         from .project import resolve_workspace, workspace_as_compat_config
         from .render import render_all
 
-        workspace = resolve_workspace()
+        workspace = resolve_workspace(state.root)
         config = workspace_as_compat_config(workspace)
         result = render_all(config)
-        if output == "-":
+        if output == "-" and not state.json_output:
             typer.echo(result.root_text, nl=False)
-        else:
+        elif output != "-":
             out_path = Path(output)
+            if not out_path.is_absolute():
+                out_path = state.root / out_path
             out_path.write_text(result.root_text)
-            typer.echo(str(out_path))
+            if not state.json_output:
+                typer.echo(str(out_path))
         # In JSON mode, return rendered structure info
         if state.json_output:
             emit_success(
@@ -1356,7 +1438,7 @@ def build(
         )
         from .render import render_all, write_rendered
 
-        workspace = resolve_workspace()
+        workspace = resolve_workspace(state.root)
         config = workspace_as_compat_config(workspace)
         result = render_all(config)
         ensure_artifacts(workspace)
@@ -1647,6 +1729,7 @@ def migrate_plan(
     ctx: typer.Context,
     migration: str | None = typer.Argument(None),
     output: Path | None = typer.Option(None, "--output", "-o"),
+    adopt_project_uuid: bool = typer.Option(False, "--adopt-project-uuid"),
 ) -> None:
     """Generate a read-only migration plan."""
     state = get_state(ctx)
@@ -1659,7 +1742,9 @@ def migrate_plan(
         from .migrations.registry import REGISTRY
 
         handler = REGISTRY.get(migration)
-        result = handler.plan(state.root, output=output)
+        result = handler.plan(
+            state.root, output=output, adopt_project_uuid=adopt_project_uuid
+        )
         emit_success(state, "migrate plan", result=result)
     except Exception as exc:
         _handle_error(exc, state)
@@ -1671,6 +1756,7 @@ def migrate_apply(
     migration: str | None = typer.Argument(None),
     plan_file: Path | None = typer.Option(None, "--plan-file"),
     dry_run: bool = typer.Option(False, "--dry-run"),
+    adopt_project_uuid: bool = typer.Option(False, "--adopt-project-uuid"),
 ) -> None:
     """Apply a migration plan."""
     state = get_state(ctx)
@@ -1680,7 +1766,12 @@ def migrate_apply(
         from .migrations.registry import REGISTRY
 
         handler = REGISTRY.get(migration)
-        result = handler.apply(state.root, plan_file=plan_file, dry_run=dry_run)
+        result = handler.apply(
+            state.root,
+            plan_file=plan_file,
+            dry_run=dry_run,
+            adopt_project_uuid=adopt_project_uuid,
+        )
         emit_success(state, "migrate apply", result=result)
     except Exception as exc:
         _handle_error(exc, state)
@@ -1691,6 +1782,7 @@ def migrate_recover(
     ctx: typer.Context,
     journal: Path = typer.Option(..., "--journal"),
     policy: str = typer.Option("auto", "--policy"),
+    dry_run: bool = typer.Option(False, "--dry-run"),
     migration: str | None = typer.Argument(None),
 ) -> None:
     """Recover from a migration journal."""
@@ -1702,7 +1794,9 @@ def migrate_recover(
         from .migrations.registry import REGISTRY
 
         handler = REGISTRY.get(migration)
-        result = handler.recover(state.root, journal=journal, policy=policy)
+        result = handler.recover(
+            state.root, journal=journal, policy=policy, dry_run=dry_run
+        )
         emit_success(state, "migrate recover", result=result)
     except Exception as exc:
         _handle_error(exc, state)

@@ -23,7 +23,13 @@ class MigrationHandler(Protocol):
         """Return migration status for this handler."""
         ...
 
-    def plan(self, root: Path, *, output: Path | None = None) -> Mapping[str, object]:
+    def plan(
+        self,
+        root: Path,
+        *,
+        output: Path | None = None,
+        adopt_project_uuid: bool = False,
+    ) -> Mapping[str, object]:
         """Generate a read-only migration plan."""
         ...
 
@@ -33,6 +39,7 @@ class MigrationHandler(Protocol):
         *,
         plan_file: Path | None = None,
         dry_run: bool = False,
+        adopt_project_uuid: bool = False,
     ) -> Mapping[str, object]:
         """Apply a migration plan."""
         ...
@@ -43,6 +50,7 @@ class MigrationHandler(Protocol):
         *,
         journal: Path,
         policy: str = "auto",
+        dry_run: bool = False,
     ) -> Mapping[str, object]:
         """Recover from a migration journal."""
         ...

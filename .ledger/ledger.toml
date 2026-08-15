@@ -22,3 +22,9 @@ storage = "project"
 
 [ledgers.documentledger.mounts.artifacts]
 storage = "cache"
+
+[ledgers.memoryledger.mounts.data]
+storage = "project"
+
+[ledgers.memoryledger.mounts.artifacts]
+storage = "cache"

@@ -15,5 +15,5 @@ def test_skill_files_exist() -> None:
     assert "Agent must not: write `AGENTS.md` directly." in skill
     assert "Never edit a configured generated target" in skill
     assert "not automatically generated" in skill
-    assert "memoryledger agents adopt" in skill
+    assert "memoryledger --json agents adopt" in skill
     assert "--apply --backup" in skill

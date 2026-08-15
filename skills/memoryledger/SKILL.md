@@ -88,11 +88,11 @@ Examples:
 
 If export reports `manual_file`, preserve the file. Do not overwrite it.
 
-1. Run `memoryledger agents adopt AGENTS.md --json` for a read-only migration plan.
+1. Run `memoryledger --json agents adopt AGENTS.md` for a read-only migration plan.
 2. Inspect the source hash, headings, proposed memories, target placement, and whether the root is expected to shrink.
-3. If the user approves, run `memoryledger agents adopt AGENTS.md --apply --backup --accept --reason "..."`.
-4. Run `memoryledger agents verify-adoption --source AGENTS.md.memoryledger-adopt-1.bak`.
-5. Run `memoryledger finalize --accept-all --reason "..." --export`, or run `memoryledger build` and `memoryledger export` separately.
+3. If the user approves, run `memoryledger --json agents adopt AGENTS.md --apply --backup --accept --reason "..."` and read `result.backup` from the envelope.
+4. Run `memoryledger --json agents verify-adoption --source "<exact result.backup path>"`.
+5. Run `memoryledger --json finalize --accept-all --reason "..." --export`, or run `memoryledger --json build` and `memoryledger --json export` separately.
 6. Report whether the generated root became shorter and where the full migrated content lives.
 
 Adoption preserves the full original source as a generated linked document. The
@@ -111,15 +111,15 @@ Canonical durable Memoryledger state is owned by Ledgercore schema 3:
 Use `memoryledger storage where` and `memoryledger storage validate --strict` for
 read-only diagnostics. Do not manually copy `.memoryledger` into `.ledger`.
 Migrate an existing legacy project explicitly with
-`memoryledger migrate plan storage-layout`, then
-`memoryledger migrate apply storage-layout`; use `migrate recover` for an interrupted
+`memoryledger --json migrate plan storage-layout --adopt-project-uuid --output .ledger/migrations/storage-layout.json`, then apply that exact reviewed plan with
+`memoryledger --json migrate apply storage-layout --plan-file .ledger/migrations/storage-layout.json --adopt-project-uuid`; use `migrate recover storage-layout --journal <path> --policy auto` for an interrupted
 migration and `migrate cleanup storage-layout --dry-run` before any removal. Migration
 is copy-first, hash-verified, manifest-last, and retains the legacy source until
 verified cleanup.
 
-Storage v2 uses one front-matter Markdown file per memory under `.memoryledger/memories/`.
-Use `memoryledger migrate plan storage-v2` before `migrate apply storage-v2 --backup` when converting legacy sidecar records.
-Generated linked documents default to `agent_docs/`. Use `memoryledger migrate plan linked-docs-dir` before `migrate apply`; it moves only files containing the generated marker.
+Storage v2 uses one front-matter Markdown file per memory under `.ledger/memoryledger/data/memories/`.
+Use `memoryledger --json migrate plan storage-v2 --output .ledger/migrations/storage-v2.json` before `memoryledger --json migrate apply storage-v2 --plan-file .ledger/migrations/storage-v2.json`; backups are enforced automatically when sidecars are removed.
+Generated linked documents default to `agent_docs/`. If migration status reports it pending, use `memoryledger --json migrate plan linked-docs-dir --output .ledger/migrations/linked-docs-dir.json` before `memoryledger --json migrate apply linked-docs-dir --plan-file .ledger/migrations/linked-docs-dir.json`; it moves only files containing the generated marker.
 
 ## Implementation workflow memory
 

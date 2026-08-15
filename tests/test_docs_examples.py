@@ -37,7 +37,7 @@ def test_adoption_preview_and_migration_plan(runner, work: Path, monkeypatch) ->
     assert runner.invoke(app, ["init"]).exit_code == 0
     adoption = runner.invoke(app, ["agents", "adopt", "AGENTS.md", "--json"])
     assert adoption.exit_code == 0, adoption.output
-    assert json.loads(adoption.output)["proposals"]
+    assert json.loads(adoption.output)["result"]["proposals"]
     legacy = work / "legacy"
     legacy.mkdir()
     monkeypatch.chdir(legacy)

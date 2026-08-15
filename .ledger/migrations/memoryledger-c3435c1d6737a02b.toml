@@ -1,0 +1,145 @@
+schema_version = 3
+migration_id = "memoryledger-c3435c1d6737a02b"
+project_uuid = "4a9cdcde-c739-4bcc-a558-1903f3a40e28"
+phase = "complete"
+mode = "copy"
+verify = "sha256"
+project_root = "/data/data/com.termux/files/home/src/memoryledger"
+requires_staged_validation = false
+requires_activated_validation = false
+requires_finalization = true
+quiescence_completed = false
+staged_validated = []
+activated_validated = []
+finalized = true
+plan_digest = "1f862673caaf497f8167f37504d2615f3853d5168a9594fb069714ae0d289d24"
+created_at = "2026-08-15T11:38:33Z"
+updated_at = "2026-08-15T11:38:33Z"
+
+[lock_identity]
+migration_id = "memoryledger-c3435c1d6737a02b"
+owner = "ledgercore"
+pid = 24946
+
+[items.0]
+item_index = 0
+component = "config"
+tool_name = "memoryledger"
+mount_name = "config"
+source = "/data/data/com.termux/files/home/src/memoryledger/.ledger/migrations/memoryledger-c3435c1d6737a02b/prepared/config.toml"
+destination = "/data/data/com.termux/files/home/src/memoryledger/.ledger/memoryledger/config.toml"
+strategy = "copy"
+destination_policy = "create-only"
+state = "complete"
+expected_before_state = "absent"
+stage_path = "/data/data/com.termux/files/home/src/memoryledger/.ledger/memoryledger/.config.toml.migrating-memoryledger-c3435c1d6737a02b-0"
+backup_path = "/data/data/com.termux/files/home/src/memoryledger/.ledger/memoryledger/.config.toml.backup-memoryledger-c3435c1d6737a02b-0"
+
+[items.0.source_binding]
+schema_version = 1
+layout_version = 3
+project_uuid = "4a9cdcde-c739-4bcc-a558-1903f3a40e28"
+tool = "memoryledger"
+mount = "config"
+storage = "project"
+project_name = "memoryledger"
+
+[items.0.destination_binding]
+schema_version = 1
+layout_version = 3
+project_uuid = "4a9cdcde-c739-4bcc-a558-1903f3a40e28"
+tool = "memoryledger"
+mount = "config"
+storage = "project"
+project_name = "memoryledger"
+
+[items.0.source_fingerprint]
+algorithm = "sha256-file-v1"
+digest = "a5fd965d096e7a57758e60df1ec3e996c5e1a416288ae550ed9f6c26d68276e8"
+file_count = 1
+total_bytes = 577
+
+[items.0.staged_fingerprint]
+algorithm = "sha256-file-v1"
+digest = "a5fd965d096e7a57758e60df1ec3e996c5e1a416288ae550ed9f6c26d68276e8"
+file_count = 1
+total_bytes = 577
+
+[items.0.activated_fingerprint]
+algorithm = "sha256-file-v1"
+digest = "a5fd965d096e7a57758e60df1ec3e996c5e1a416288ae550ed9f6c26d68276e8"
+file_count = 1
+total_bytes = 577
+
+[items.1]
+item_index = 1
+component = "mount"
+tool_name = "memoryledger"
+mount_name = "data"
+source = "/data/data/com.termux/files/home/src/memoryledger/.ledger/migrations/memoryledger-c3435c1d6737a02b/prepared/data"
+destination = "/data/data/com.termux/files/home/src/memoryledger/.ledger/memoryledger/data"
+strategy = "copy"
+destination_policy = "create-only"
+state = "complete"
+expected_before_state = "absent"
+stage_path = "/data/data/com.termux/files/home/src/memoryledger/.ledger/memoryledger/.data.migrating-memoryledger-c3435c1d6737a02b-1"
+backup_path = "/data/data/com.termux/files/home/src/memoryledger/.ledger/memoryledger/.data.backup-memoryledger-c3435c1d6737a02b-1"
+
+[items.1.source_binding]
+schema_version = 1
+layout_version = 3
+project_uuid = "4a9cdcde-c739-4bcc-a558-1903f3a40e28"
+tool = "memoryledger"
+mount = "data"
+storage = "project"
+project_name = "memoryledger"
+
+[items.1.destination_binding]
+schema_version = 1
+layout_version = 3
+project_uuid = "4a9cdcde-c739-4bcc-a558-1903f3a40e28"
+tool = "memoryledger"
+mount = "data"
+storage = "project"
+project_name = "memoryledger"
+
+[items.1.source_fingerprint]
+algorithm = "sha256-tree-v1"
+digest = "8f4da042692316db7a85c35314812c21e95bbf9d7e3d138f9884a52fb7003b62"
+file_count = 13
+total_bytes = 9355
+
+[items.1.staged_fingerprint]
+algorithm = "sha256-tree-v1"
+digest = "8f4da042692316db7a85c35314812c21e95bbf9d7e3d138f9884a52fb7003b62"
+file_count = 13
+total_bytes = 9355
+
+[items.1.activated_fingerprint]
+algorithm = "sha256-tree-v1"
+digest = "8f4da042692316db7a85c35314812c21e95bbf9d7e3d138f9884a52fb7003b62"
+file_count = 13
+total_bytes = 9355
+
+[config_switches.0]
+kind = "manifest"
+destination = "/data/data/com.termux/files/home/src/memoryledger/.ledger/ledger.toml"
+state = "activated"
+backup_path = "/data/data/com.termux/files/home/src/memoryledger/.ledger/.ledger.toml.backup-memoryledger-c3435c1d6737a02b"
+intent_written = true
+applied = true
+verified = true
+previous_content = "schema_version = 3\n\n[project]\nuuid = \"4a9cdcde-c739-4bcc-a558-1903f3a40e28\"\nname = \"memoryledger\"\n\n[ledgers.releaseledger.mounts.data]\nstorage = \"project\"\n\n[ledgers.releaseledger.mounts.indexes]\nstorage = \"cache\"\n\n[ledgers.taskledger.mounts.data]\nstorage = \"external\"\nroot = \"../ledger\"\n\n[ledgers.taskledger.mounts.indexes]\nstorage = \"cache\"\n\n[ledgers.documentledger.mounts.data]\nstorage = \"project\"\n\n[ledgers.documentledger.mounts.artifacts]\nstorage = \"cache\"\n"
+target_content = "schema_version = 3\n\n[project]\nuuid = \"4a9cdcde-c739-4bcc-a558-1903f3a40e28\"\nname = \"memoryledger\"\n\n[ledgers.releaseledger.mounts.data]\nstorage = \"project\"\n\n[ledgers.releaseledger.mounts.indexes]\nstorage = \"cache\"\n\n[ledgers.taskledger.mounts.data]\nstorage = \"external\"\nroot = \"../ledger\"\n\n[ledgers.taskledger.mounts.indexes]\nstorage = \"cache\"\n\n[ledgers.documentledger.mounts.data]\nstorage = \"project\"\n\n[ledgers.documentledger.mounts.artifacts]\nstorage = \"cache\"\n\n[ledgers.memoryledger.mounts.data]\nstorage = \"project\"\n\n[ledgers.memoryledger.mounts.artifacts]\nstorage = \"cache\"\n"
+
+[config_switches.0.expected_before_fingerprint]
+algorithm = "sha256-file-v1"
+digest = "5932ad93ccdc4d37edbd5b62d28a24a27cb20515db277b3ef4cf9434e6e8e58f"
+file_count = 1
+total_bytes = 461
+
+[config_switches.0.target_fingerprint]
+algorithm = "sha256-file-v1"
+digest = "00483c82715e91c40904daa90cafffe5be585429a7b83288c5ba367515b3a0ee"
+file_count = 1
+total_bytes = 576

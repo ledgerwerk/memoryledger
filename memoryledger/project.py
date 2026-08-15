@@ -130,10 +130,12 @@ def workspace_as_compat_config(workspace: Workspace) -> Config:
     )
 
 
-def init_canonical_workspace(project_name: str | None = None) -> Workspace:
+def init_canonical_workspace(
+    project_name: str | None = None, root: Path | None = None
+) -> Workspace:
     """Initialize a fresh schema-3 project with activation written last."""
 
-    root = Path.cwd().resolve()
+    root = (root or Path.cwd()).resolve()
     manifest_path = root / ".ledger" / "ledger.toml"
     if manifest_path.exists():
         loaded = _load_canonical(root)

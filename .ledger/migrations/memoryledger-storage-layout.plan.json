@@ -1,0 +1,61 @@
+{
+  "domain": {
+    "conflicts": [],
+    "counters": {
+      "next_import_number": 1,
+      "next_memory_number": 13,
+      "repair_required": false
+    },
+    "identity": {
+      "adoption_authorized": true,
+      "canonical_project_uuid": "4a9cdcde-c739-4bcc-a558-1903f3a40e28",
+      "legacy_project_uuid": "54158654-ca08-4e84-a2ac-a71346fc67d5",
+      "mismatch": true,
+      "requires_adoption": true
+    },
+    "inventory": {
+      "bytes": 9355,
+      "durable_files": 13
+    },
+    "migration_id": "memoryledger-c3435c1d6737a02b",
+    "source": {
+      "config_path": "/data/data/com.termux/files/home/src/memoryledger/memoryledger.toml",
+      "config_sha256": "e886b567a8757cad2e7041df8057fd11a4f1db4ec2db6d3a225dcc95a9644e98",
+      "data_path": "/data/data/com.termux/files/home/src/memoryledger/.memoryledger",
+      "inventory_sha256": "3545845fae5ae20e694f014c72420c6c2d721b260c8eccf30e6855695fc96423",
+      "layout": "legacy"
+    },
+    "target": {
+      "artifacts_path": "/data/data/com.termux/files/home/.cache/ledgerwerk/memoryledger/4a9cdcde-c739-4bcc-a558-1903f3a40e28/memoryledger-d8da4f6d87ee/artifacts",
+      "config_path": "/data/data/com.termux/files/home/src/memoryledger/.ledger/memoryledger/config.toml",
+      "data_path": "/data/data/com.termux/files/home/src/memoryledger/.ledger/memoryledger/data",
+      "manifest_path": "/data/data/com.termux/files/home/src/memoryledger/.ledger/ledger.toml"
+    },
+    "version": {
+      "configured": null,
+      "maximum_record": 3,
+      "repair_required": true,
+      "target": 3
+    },
+    "warnings": []
+  },
+  "migration": "storage-layout",
+  "migration_id": "memoryledger-c3435c1d6737a02b",
+  "project_root": "/data/data/com.termux/files/home/src/memoryledger",
+  "project_uuid": "4a9cdcde-c739-4bcc-a558-1903f3a40e28",
+  "schema": "memoryledger.migration-plan.v2",
+  "source": {
+    "config_path": "/data/data/com.termux/files/home/src/memoryledger/memoryledger.toml",
+    "config_sha256": "e886b567a8757cad2e7041df8057fd11a4f1db4ec2db6d3a225dcc95a9644e98",
+    "data_path": "/data/data/com.termux/files/home/src/memoryledger/.memoryledger",
+    "inventory_sha256": "3545845fae5ae20e694f014c72420c6c2d721b260c8eccf30e6855695fc96423",
+    "layout": "legacy"
+  },
+  "target": {
+    "artifacts_path": "/data/data/com.termux/files/home/.cache/ledgerwerk/memoryledger/4a9cdcde-c739-4bcc-a558-1903f3a40e28/memoryledger-d8da4f6d87ee/artifacts",
+    "config_path": "/data/data/com.termux/files/home/src/memoryledger/.ledger/memoryledger/config.toml",
+    "data_path": "/data/data/com.termux/files/home/src/memoryledger/.ledger/memoryledger/data",
+    "manifest_path": "/data/data/com.termux/files/home/src/memoryledger/.ledger/ledger.toml"
+  },
+  "warnings": []
+}

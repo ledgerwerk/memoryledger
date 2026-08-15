@@ -39,6 +39,22 @@ def resolve_global_state(
     )
 
 
+def state_with_local_json(
+    state: CommonCLIState, enabled: bool
+) -> CommonCLIState:
+    """Merge a deprecated command-local JSON flag into global CLI state."""
+    if not enabled or state.json_output:
+        return state
+    return CommonCLIState(
+        tool=state.tool,
+        root=state.root,
+        json_output=True,
+        quiet=state.quiet,
+        verbose=state.verbose,
+        warnings=(*state.warnings, deprecated_json_option()),
+    )
+
+
 def emit_success(
     state: CommonCLIState,
     command: str,

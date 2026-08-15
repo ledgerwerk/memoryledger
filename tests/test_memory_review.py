@@ -52,7 +52,8 @@ def test_review_accept_all_accepts_only_candidates_and_reports_json(
             runner, ["review", "accept", "--all", "--reason", "Yes.", "--json"]
         ).output
     )
-    assert data == {"accepted": ["memory-0001", "memory-0003"]}
+    assert data["schema"] == "ledgerwerk.cli.v1"
+    assert data["result"] == {"accepted": ["memory-0001", "memory-0003"]}
     listing = invoke_ok(runner, ["memory", "list"]).output
     assert "memory-0001 accepted" in listing
     assert "memory-0002 rejected" in listing

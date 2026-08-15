@@ -6,12 +6,15 @@ activates last, and records a journal:
 
 ```bash
 memoryledger migrate status
-memoryledger migrate plan storage-layout
-memoryledger migrate apply storage-layout --dry-run
-memoryledger migrate apply storage-layout --plan-file <path>
-memoryledger migrate recover storage-layout --journal <path>
-memoryledger migrate cleanup storage-layout --dry-run
-memoryledger migrate cleanup storage-layout --yes
+memoryledger --json migrate plan storage-layout --adopt-project-uuid --output .ledger/migrations/storage-layout.json
+memoryledger --json migrate apply storage-layout --plan-file .ledger/migrations/storage-layout.json --adopt-project-uuid
+memoryledger --json migrate recover storage-layout --journal <path> --policy auto
+memoryledger --json migrate cleanup storage-layout --dry-run
+memoryledger --json migrate cleanup storage-layout --yes
+
+For storage-v2 and linked-docs-dir, apply the exact reviewed plan file. Storage-v2
+creates mandatory legacy backups automatically; canonical `migrate apply` has no
+`--backup` option.
 ```
 
 Supported migration names include `storage-layout`, `storage-v2`, and

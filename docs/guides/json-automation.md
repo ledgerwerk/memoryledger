@@ -36,6 +36,10 @@ Errors use the same envelope:
 
 Global options are `--root PATH`, `--json`, and `--version`. Exit codes are:
 
+Always place `--json` before the command. Command-local `--json` flags remain
+hidden compatibility options for one transition release; they emit the same
+envelope and include a `deprecated_option` warning.
+
 | Code | Meaning                         |
 | ---: | ------------------------------- |
 |    0 | Success                         |

@@ -106,10 +106,10 @@ def test_finalize_accepts_renders_exports_json(runner, work: Path) -> None:
             ["finalize", "--accept-all", "--reason", "Approved.", "--export", "--json"],
         ).output
     )
-    assert data["accepted"] == ["memory-0001"]
-    assert data["steps"] == ["accept", "render", "export"]
+    assert data["result"]["accepted"] == ["memory-0001"]
+    assert data["result"]["steps"] == ["accept", "render", "export"]
     assert (work / "AGENTS.md").exists()
     shown = json.loads(
         invoke_ok(runner, ["memory", "show", "memory-0001", "--json"]).output
     )
-    assert shown["status"] == "accepted"
+    assert shown["result"]["status"] == "accepted"

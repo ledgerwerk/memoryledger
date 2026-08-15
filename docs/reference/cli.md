@@ -33,7 +33,6 @@ Adopt an existing AGENTS.md into memory records.
 - `--backup` — option; optional; type `boolean`; flag
 - `--accept` — option; optional; type `boolean`; flag
 - `--reason` — option; optional; type `text`; default ``
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -62,7 +61,7 @@ Print the canonical agent workflow commands.
 
 **Arguments and options**
 
-- `--json` — option; optional; type `boolean`; flag
+- None.
 
 **Example**
 
@@ -92,7 +91,6 @@ Verify that adopted memories match a source AGENTS.md.
 **Arguments and options**
 
 - `--source` — option; required; type `path`
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -184,7 +182,6 @@ Scan repository evidence and propose candidate memories.
 **Arguments and options**
 
 - `--apply-candidates` — option; optional; type `boolean`; flag
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -215,7 +212,7 @@ Import memory candidates from the current agent run.
 
 **Arguments and options**
 
-- `--json` — option; optional; type `boolean`; flag
+- None.
 
 **Example**
 
@@ -245,7 +242,6 @@ Import memory candidates from run HTML logs.
 **Arguments and options**
 
 - `--file` — option; required; type `path`
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -277,7 +273,6 @@ Import memory candidates from text input.
 - `--text` — option; optional; type `text`
 - `--file` — option; optional; type `path`
 - `--stdin` — option; optional; type `boolean`; flag
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -417,7 +412,6 @@ Add an evidence reference to a memory.
 - `--excerpt` — option; optional; type `text`; default ``
 - `--line-start` — option; optional; type `integer`
 - `--line-end` — option; optional; type `integer`
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -447,7 +441,6 @@ List evidence references attached to a memory.
 **Arguments and options**
 
 - `memory_id` — argument; required; type `text`
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -478,7 +471,6 @@ List memory records, optionally filtered.
 
 - `--kind` — option; optional; type `text`
 - `--status` — option; optional; type `text`
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -540,7 +532,6 @@ Show one memory record.
 
 - `memory_id` — argument; required; type `text`
 - `--content, --no-content` — option; optional; type `boolean`; flag
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -604,7 +595,6 @@ Validate a memory record against all guardrails.
 **Arguments and options**
 
 - `memory_id` — argument; required; type `text`
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -638,6 +628,7 @@ Apply a migration plan.
 - `migration` — argument; optional; type `text`
 - `--plan-file` — option; optional; type `path`
 - `--dry-run` — option; optional; type `boolean`; flag
+- `--adopt-project-uuid` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -699,6 +690,7 @@ Generate a read-only migration plan.
 
 - `migration` — argument; optional; type `text`
 - `--output, -o` — option; optional; type `path`
+- `--adopt-project-uuid` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -729,6 +721,7 @@ Recover from a migration journal.
 
 - `--journal` — option; required; type `path`
 - `--policy` — option; optional; type `text`; default `auto`
+- `--dry-run` — option; optional; type `boolean`; flag
 - `migration` — argument; optional; type `text`
 
 **Example**
@@ -818,7 +811,7 @@ Run read-only diagnostics on project health.
 
 **Arguments and options**
 
-- `--json` — option; optional; type `boolean`; flag
+- None.
 
 **Example**
 
@@ -878,7 +871,6 @@ Show full read-only project inventory.
 
 - `--paths-only, --no-paths-only` — option; optional; type `boolean`; flag
 - `--no-content, --no-no-content` — option; optional; type `boolean`; flag
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -908,8 +900,6 @@ Initialize a new Memoryledger project in the current directory.
 **Arguments and options**
 
 - `--project-name` — option; optional; type `text`
-- `--memoryledger-dir` — option; optional; type `text`; default `.memoryledger`
-- `--hidden-config, --no-hidden-config` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -968,7 +958,6 @@ Show project status (initialized, memory counts, migration state).
 **Arguments and options**
 
 - `--check, --no-check` — option; optional; type `boolean`; flag
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -1029,7 +1018,6 @@ Write selected generated artifacts to user/workspace destinations.
 **Arguments and options**
 
 - `--out` — option; optional; type `path`
-- `--json` — option; optional; type `boolean`; flag
 - `--backup, --no-backup` — option; optional; type `boolean`; flag
 - `--include-nested, --no-include-nested` — option; optional; type `boolean`; flag
 
@@ -1064,7 +1052,6 @@ Accept all candidates, build, and export in one orchestrated workflow.
 - `--reason` — option; optional; type `text`; default ``
 - `--render, --no-render` — option; optional; type `boolean`; flag; default `True`
 - `--export, --no-export` — option; optional; type `boolean`; flag
-- `--json` — option; optional; type `boolean`; flag
 - `--backup, --no-backup` — option; optional; type `boolean`; flag
 - `--include-nested, --no-include-nested` — option; optional; type `boolean`; flag
 - `--out` — option; optional; type `path`
@@ -1130,7 +1117,6 @@ Accept one or all candidate memories.
 - `memory_id` — argument; optional; type `text`
 - `--all` — option; optional; type `boolean`; flag
 - `--reason` — option; required; type `text`
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -1159,7 +1145,7 @@ List candidate memories awaiting review.
 
 **Arguments and options**
 
-- `--json` — option; optional; type `boolean`; flag
+- None.
 
 **Example**
 
@@ -1191,7 +1177,6 @@ Reject one or all candidate memories.
 - `memory_id` — argument; optional; type `text`
 - `--all` — option; optional; type `boolean`; flag
 - `--reason` — option; required; type `text`
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -1280,7 +1265,7 @@ Show allowed enum values.
 
 **Arguments and options**
 
-- `--json` — option; optional; type `boolean`; flag
+- None.
 
 **Example**
 
@@ -1435,7 +1420,6 @@ Apply a template to create or update a memory.
 - `template_id` — argument; required; type `text`
 - `--accept` — option; optional; type `boolean`; flag
 - `--reason` — option; optional; type `text`; default ``
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -1464,7 +1448,7 @@ List available global templates.
 
 **Arguments and options**
 
-- `--json` — option; optional; type `boolean`; flag
+- None.
 
 **Example**
 
@@ -1495,7 +1479,6 @@ Remove a template-backed memory.
 
 - `template_id` — argument; required; type `text`
 - `--reason` — option; required; type `text`
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -1525,7 +1508,6 @@ Show one template's content.
 **Arguments and options**
 
 - `template_id` — argument; required; type `text`
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 
@@ -1557,7 +1539,6 @@ Sync a template (apply with optional acceptance).
 - `template_id` — argument; required; type `text`
 - `--accept` — option; optional; type `boolean`; flag
 - `--reason` — option; optional; type `text`; default ``
-- `--json` — option; optional; type `boolean`; flag
 
 **Example**
 

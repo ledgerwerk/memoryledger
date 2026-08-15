@@ -82,6 +82,10 @@ class MigrationPlan:
     target_data: Path
     target_artifacts: Path
     project_uuid: str
+    legacy_project_uuid: str
+    canonical_project_uuid: str
+    requires_adoption: bool
+    adoption_authorized: bool
     project_name: str
     configured_version: int | None
     maximum_record_version: int
@@ -118,9 +122,11 @@ class MigrationPlan:
                 "artifacts_path": str(self.target_artifacts),
             },
             "identity": {
-                "legacy_uuid": self.project_uuid,
-                "canonical_uuid": None,
-                "requires_adoption": False,
+                "legacy_project_uuid": self.legacy_project_uuid,
+                "canonical_project_uuid": self.canonical_project_uuid,
+                "mismatch": self.legacy_project_uuid != self.canonical_project_uuid,
+                "requires_adoption": self.requires_adoption,
+                "adoption_authorized": self.adoption_authorized,
             },
             "version": {
                 "configured": self.configured_version,
@@ -143,7 +149,11 @@ class MigrationPlan:
 
 
 def _target_manifest(
-    root: Path, source_data: dict[str, Any], *, adopt_project_uuid: bool = False
+    root: Path,
+    source_data: dict[str, Any],
+    *,
+    adopt_project_uuid: bool = False,
+    allow_uuid_mismatch: bool = False,
 ) -> LedgerProjectManifest:
     manifest_path = root / ".ledger" / "ledger.toml"
     if manifest_path.is_file():
@@ -157,6 +167,7 @@ def _target_manifest(
             legacy_uuid
             and str(uuid.UUID(legacy_uuid)) != manifest.project_uuid
             and not adopt_project_uuid
+            and not allow_uuid_mismatch
         ):
             raise MemoryledgerError(
                 "PROJECT_UUID_MISMATCH",
@@ -243,7 +254,10 @@ def build_plan(
         )
     source_data_raw, source_data = load_legacy_data(source_config)
     manifest = _target_manifest(
-        root, source_data_raw, adopt_project_uuid=adopt_project_uuid
+        root,
+        source_data_raw,
+        adopt_project_uuid=adopt_project_uuid,
+        allow_uuid_mismatch=True,
     )
     registration = manifest.ledgers.get("memoryledger")
     if registration is None:
@@ -328,6 +342,10 @@ def build_plan(
         },
         "version": target_version,
     }
+    project = source_data_raw.get("project", {})
+    legacy_uuid = str(project.get("uuid", "")) if isinstance(project, dict) else ""
+    canonical_uuid = manifest.project_uuid
+    mismatch = bool(legacy_uuid and legacy_uuid != canonical_uuid)
     migration_id = (
         "memoryledger-" + hashlib.sha256(_canonical(semantic).encode()).hexdigest()[:16]
     )
@@ -341,6 +359,10 @@ def build_plan(
         layout.mounts["data"].path,
         layout.mounts["artifacts"].path,
         manifest.project_uuid,
+        legacy_uuid,
+        canonical_uuid,
+        mismatch,
+        adopt_project_uuid or not mismatch,
         manifest.project_name or root.name,
         configured,
         maximum,
@@ -378,6 +400,11 @@ def apply_plan(
     plan: MigrationPlan, *, adopt_project_uuid: bool = False
 ) -> dict[str, object]:
     """Apply a validated migration plan with copy-first activation semantics."""
+    if plan.requires_adoption and not adopt_project_uuid:
+        raise MemoryledgerError(
+            "PROJECT_UUID_MISMATCH",
+            "explicit project UUID adoption is required before migration writes",
+        )
     if plan.conflicts:
         raise MemoryledgerError("STORAGE_MIGRATION_CONFLICT", "; ".join(plan.conflicts))
     stage = plan.root / ".ledger" / "migrations" / plan.migration_id / "stage"
@@ -422,7 +449,12 @@ def apply_plan(
     plan.target_config.parent.mkdir(parents=True, exist_ok=True)
     plan.target_config.write_text(render_tool_config(tool_config), encoding="utf-8")
     layout = _layout_for_manifest(
-        plan.root, _target_manifest(plan.root, load_legacy_data(plan.source_config)[0])
+        plan.root,
+        _target_manifest(
+            plan.root,
+            load_legacy_data(plan.source_config)[0],
+            adopt_project_uuid=adopt_project_uuid,
+        ),
     )
     ledgercore.initialize_config_binding(layout)
     plan.target_data.parent.mkdir(parents=True, exist_ok=True)

@@ -4,13 +4,13 @@ Adoption is a preview-first migration that preserves the source and extracts
 candidate memories:
 
 ```bash
-memoryledger agents adopt AGENTS.md --json
-memoryledger agents adopt AGENTS.md \
+memoryledger --json agents adopt AGENTS.md
+memoryledger --json agents adopt AGENTS.md \
   --apply --backup --accept \
   --reason "User approved migration."
-memoryledger agents verify-adoption \
-  --source AGENTS.md.memoryledger-adopt-1.bak
-memoryledger finalize --accept-all \
+memoryledger --json agents verify-adoption \
+  --source "<exact result.backup path from apply>"
+memoryledger --json finalize --accept-all \
   --reason "User approved migration." --export
 ```
 

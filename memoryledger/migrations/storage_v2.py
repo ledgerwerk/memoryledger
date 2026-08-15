@@ -6,7 +6,12 @@ Converts sidecar-based memory records to single frontmatter Markdown files.
 from __future__ import annotations
 
 from collections.abc import Mapping
+import hashlib
+import json
 from pathlib import Path
+
+from .plan_io import PlanSerializationError, read_plan_file, serialize_plan, write_plan_file
+from ..errors import MemoryledgerError
 
 STORAGE_V2 = "storage-v2"
 
@@ -38,15 +43,50 @@ class StorageV2Migration:
             "has_sidecars": has_sidecars,
         }
 
-    def plan(self, root: Path, *, output: Path | None = None) -> Mapping[str, object]:
+    def plan(
+        self,
+        root: Path,
+        *,
+        output: Path | None = None,
+        adopt_project_uuid: bool = False,
+    ) -> Mapping[str, object]:
         """Generate a read-only storage-v2 plan."""
         from ..project import resolve_workspace, workspace_as_compat_config
         from ..storage import Store
 
+        if adopt_project_uuid:
+            raise MemoryledgerError(
+                "INVALID_ARGUMENT", "--adopt-project-uuid only applies to storage-layout"
+            )
         workspace = resolve_workspace(root)
         config = workspace_as_compat_config(workspace)
         store = Store(config)
-        return store.storage_v2_plan()
+        domain = dict(store.storage_v2_plan())
+        domain["source_fingerprints"] = self._source_fingerprints(config.storage_dir)
+        migration_id = hashlib.sha256(
+            json.dumps(domain, sort_keys=True).encode()
+        ).hexdigest()[:16]
+        payload: dict[str, object] = {
+            "migration_id": migration_id,
+            "plan_file": None,
+            **domain,
+        }
+        if output is not None:
+            plan_path = output if output.is_absolute() else root / output
+            write_plan_file(
+                serialize_plan(
+                    self.name,
+                    migration_id,
+                    config.project_uuid,
+                    config.root,
+                    {"storage_dir": str(config.storage_dir)},
+                    {"storage_dir": str(config.storage_dir)},
+                    domain,
+                ),
+                plan_path,
+            )
+            payload["plan_file"] = str(plan_path)
+        return payload
 
     def apply(
         self,
@@ -54,6 +94,7 @@ class StorageV2Migration:
         *,
         plan_file: Path | None = None,
         dry_run: bool = False,
+        adopt_project_uuid: bool = False,
     ) -> Mapping[str, object]:
         """Apply storage-v2 migration."""
         from ..project import resolve_workspace, workspace_as_compat_config
@@ -62,7 +103,42 @@ class StorageV2Migration:
         workspace = resolve_workspace(root)
         config = workspace_as_compat_config(workspace)
         store = Store(config)
+        plan = self.plan(root)
+        if dry_run:
+            return {**plan, "dry_run": True, "changed": []}
+        if plan_file is not None:
+            plan_path = plan_file if plan_file.is_absolute() else root / plan_file
+            try:
+                saved = read_plan_file(plan_path, expected_migration=self.name)
+            except PlanSerializationError as exc:
+                raise MemoryledgerError(
+                    "INVALID_PLAN_FILE", str(exc), getattr(exc, "details", None)
+                ) from exc
+            if Path(str(saved["project_root"])).resolve() != root.resolve():
+                raise MemoryledgerError(
+                    "STORAGE_MIGRATION_PLAN_INVALID",
+                    "storage-v2 plan project root does not match --root",
+                )
+            domain = saved.get("domain")
+            if not isinstance(domain, dict) or domain.get("source_fingerprints") != plan.get(
+                "source_fingerprints"
+            ):
+                raise MemoryledgerError(
+                    "STORAGE_MIGRATION_SOURCE_CHANGED",
+                    "storage-v2 source changed since the plan was written",
+                )
         return store.migrate_storage_v2(backup=True)
+
+    @staticmethod
+    def _source_fingerprints(storage_dir: Path) -> dict[str, str]:
+        result: dict[str, str] = {}
+        base = storage_dir / "memories"
+        for path in sorted(base.glob("memory-*/**")):
+            if path.is_file():
+                result[str(path.relative_to(storage_dir))] = hashlib.sha256(
+                    path.read_bytes()
+                ).hexdigest()
+        return result
 
     def recover(
         self,
@@ -70,6 +146,7 @@ class StorageV2Migration:
         *,
         journal: Path,
         policy: str = "auto",
+        dry_run: bool = False,
     ) -> Mapping[str, object]:
         """Recover from a storage-v2 migration."""
         from ..errors import MemoryledgerError

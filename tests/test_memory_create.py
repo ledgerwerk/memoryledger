@@ -23,8 +23,8 @@ def test_memory_create_candidate(runner, work) -> None:
     assert "memory-0001" in result.output
     show = invoke_ok(runner, ["memory", "show", "memory-0001", "--content", "--json"])
     data = json.loads(show.output)
-    assert data["status"] == "candidate"
-    assert data["content"] == "Always test.\n"
+    assert data["result"]["status"] == "candidate"
+    assert data["result"]["content"] == "Always test.\n"
 
 
 def test_invalid_create_does_not_consume_id(runner, work) -> None:
@@ -62,9 +62,9 @@ def test_invalid_create_does_not_consume_id(runner, work) -> None:
 def test_schema_values_json_and_precise_invalid_kind(runner, work) -> None:
     invoke_ok(runner, ["init"])
     data = json.loads(invoke_ok(runner, ["schema", "values", "--json"]).output)
-    assert "procedure" in data["kinds"]
-    assert "repo" in data["scopes"]
-    assert "run" in data["evidence_kinds"]
+    assert "procedure" in data["result"]["kinds"]
+    assert "repo" in data["result"]["scopes"]
+    assert "run" in data["result"]["evidence_kinds"]
     result = invoke_ok(
         runner,
         [
@@ -84,5 +84,5 @@ def test_schema_values_json_and_precise_invalid_kind(runner, work) -> None:
     data = json.loads(
         invoke_ok(runner, ["memory", "show", "memory-0001", "--json"]).output
     )
-    assert data["kind"] == "procedure"
-    assert data["scope"] == "repo"
+    assert data["result"]["kind"] == "procedure"
+    assert data["result"]["scope"] == "repo"

@@ -44,9 +44,9 @@ def test_structured_run_import_is_allowlisted_and_idempotent(runner, work) -> No
             runner, ["memory", "show", "memory-0001", "--content", "--json"]
         ).output
     )
-    assert "use memoryledger" in shown["content"].lower()
-    assert "AGENTS.md directly" in shown["content"]
-    assert "Never import" not in shown["content"]
+    assert "use memoryledger" in shown["result"]["content"].lower()
+    assert "AGENTS.md directly" in shown["result"]["content"]
+    assert "Never import" not in shown["result"]["content"]
 
 
 def test_structured_run_prevalidates_all_candidates(runner, work) -> None:
@@ -162,7 +162,7 @@ def test_import_real_run_html_extracts_visible_candidates_and_run_evidence(
             runner, ["memory", "show", "memory-0001", "--content", "--json"]
         ).output
     )
-    assert "hidden thinking" not in shown["content"]
+    assert "hidden thinking" not in shown["result"]["content"]
     evidence = json.loads(
         invoke_ok(
             runner, ["memory", "evidence", "list", "memory-0001", "--json"]
