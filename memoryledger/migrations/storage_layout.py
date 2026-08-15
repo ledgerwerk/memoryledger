@@ -17,8 +17,6 @@ from ..migration import (
     build_plan,
     find_legacy_config,
 )
-from ..migration import cleanup_legacy as legacy_cleanup
-from ..migration import write_plan as write_legacy_plan
 from ..migrations.plan_io import (
     PlanSerializationError,
     read_plan_file,
@@ -131,9 +129,11 @@ class StorageLayoutMigration:
         plan_obj = build_plan(root, adopt_project_uuid=adopt_project_uuid)
         if plan_file is not None:
             saved = self._read_and_validate_plan(root, plan_file, plan_obj)
-            if saved.get("domain", {}).get("identity", {}).get(
-                "adoption_authorized"
-            ) is not True and adopt_project_uuid is False:
+            if (
+                saved.get("domain", {}).get("identity", {}).get("adoption_authorized")
+                is not True
+                and adopt_project_uuid is False
+            ):
                 raise MemoryledgerError(
                     "PROJECT_UUID_MISMATCH",
                     "the reviewed plan requires explicit project UUID adoption",
@@ -144,7 +144,10 @@ class StorageLayoutMigration:
                 "explicit project UUID adoption is required before migration writes",
             )
         if dry_run:
-            return {**self.plan(root, adopt_project_uuid=adopt_project_uuid), "dry_run": True}
+            return {
+                **self.plan(root, adopt_project_uuid=adopt_project_uuid),
+                "dry_run": True,
+            }
 
         prepared = root / ".ledger" / "migrations" / plan_obj.migration_id / "prepared"
         self._prepare_source(plan_obj, prepared, adopt_project_uuid=adopt_project_uuid)
@@ -153,10 +156,22 @@ class StorageLayoutMigration:
             root, manifest_data, adopt_project_uuid=adopt_project_uuid
         )
         data_binding = ledgercore.StorageBinding(
-            1, 3, manifest.project_uuid, manifest.project_name, "memoryledger", "data", "project"
+            1,
+            3,
+            manifest.project_uuid,
+            manifest.project_name,
+            "memoryledger",
+            "data",
+            "project",
         )
         config_binding = ledgercore.StorageBinding(
-            1, 3, manifest.project_uuid, manifest.project_name, "memoryledger", "config", "project"
+            1,
+            3,
+            manifest.project_uuid,
+            manifest.project_name,
+            "memoryledger",
+            "config",
+            "project",
         )
         prepared_data = prepared / "data"
         prepared_config = prepared / "config.toml"
@@ -213,7 +228,9 @@ class StorageLayoutMigration:
         def finalize() -> None:
             ledgercore.initialize_config_binding(target_layout)
 
-        validation = ledgercore.validate_storage_migration_plan(migration, project_root=root)
+        validation = ledgercore.validate_storage_migration_plan(
+            migration, project_root=root
+        )
         if not validation.valid:
             raise MemoryledgerError(
                 "STORAGE_MIGRATION_PLAN_INVALID", "; ".join(validation.errors)
@@ -254,11 +271,13 @@ class StorageLayoutMigration:
             inspection = ledgercore.inspect_storage_migration(journal)
         except Exception as exc:
             raise MemoryledgerError(
-                "STORAGE_MIGRATION_INCOMPLETE", f"migration journal unavailable: {journal}"
+                "STORAGE_MIGRATION_INCOMPLETE",
+                f"migration journal unavailable: {journal}",
             ) from exc
         if getattr(inspection, "phase", None) != "complete":
             raise MemoryledgerError(
-                "STORAGE_MIGRATION_INCOMPLETE", "cleanup requires a completed Ledgercore migration"
+                "STORAGE_MIGRATION_INCOMPLETE",
+                "cleanup requires a completed Ledgercore migration",
             )
         if (plan_obj.source_data / "rendered").exists():
             raise MemoryledgerError(
@@ -268,7 +287,10 @@ class StorageLayoutMigration:
         prepared = root / ".ledger" / "migrations" / plan_obj.migration_id / "prepared"
         write_lock = root / ".ledger" / "migrations" / "write.lock"
         removals = [plan_obj.source_config, plan_obj.source_data, prepared]
-        if write_lock.is_file() and write_lock.read_text().strip() == plan_obj.migration_id:
+        if (
+            write_lock.is_file()
+            and write_lock.read_text().strip() == plan_obj.migration_id
+        ):
             removals.append(write_lock)
         if confirm and not dry_run:
             for path in removals:
@@ -283,7 +305,9 @@ class StorageLayoutMigration:
         }
 
     @staticmethod
-    def _read_and_validate_plan(root: Path, path: Path, current: object) -> dict[str, object]:
+    def _read_and_validate_plan(
+        root: Path, path: Path, current: object
+    ) -> dict[str, object]:
         plan_path = path if path.is_absolute() else root / path
         try:
             saved = read_plan_file(plan_path, expected_migration=STORAGE_LAYOUT)
@@ -291,26 +315,35 @@ class StorageLayoutMigration:
             raise MemoryledgerError("INVALID_PLAN_FILE", str(exc), exc.details) from exc
         if Path(str(saved["project_root"])).resolve() != root.resolve():
             raise MemoryledgerError(
-                "STORAGE_MIGRATION_PLAN_INVALID", "plan project root does not match --root"
+                "STORAGE_MIGRATION_PLAN_INVALID",
+                "plan project root does not match --root",
             )
         domain = saved.get("domain")
-        if not isinstance(domain, dict) or domain.get("source") != current.to_dict().get("source"):
+        if not isinstance(domain, dict) or domain.get(
+            "source"
+        ) != current.to_dict().get("source"):
             raise MemoryledgerError(
-                "STORAGE_MIGRATION_SOURCE_CHANGED", "legacy source changed since the plan was written"
+                "STORAGE_MIGRATION_SOURCE_CHANGED",
+                "legacy source changed since the plan was written",
             )
         return saved
 
     @staticmethod
-    def _prepare_source(plan: object, prepared: Path, *, adopt_project_uuid: bool) -> None:
+    def _prepare_source(
+        plan: object, prepared: Path, *, adopt_project_uuid: bool
+    ) -> None:
         plan_obj = plan
         if prepared.exists():
             shutil.rmtree(prepared)
         prepared.mkdir(parents=True)
         manifest_data, source_data = load_legacy_data(plan_obj.source_config)
         config = replace(
-            tool_config_from_legacy(manifest_data), ledger_version=plan_obj.target_version
+            tool_config_from_legacy(manifest_data),
+            ledger_version=plan_obj.target_version,
         )
-        (prepared / "config.toml").write_text(render_tool_config(config), encoding="utf-8")
+        (prepared / "config.toml").write_text(
+            render_tool_config(config), encoding="utf-8"
+        )
         data = prepared / "data"
         data.mkdir()
         if source_data.exists():

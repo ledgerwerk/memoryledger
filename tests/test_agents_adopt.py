@@ -112,8 +112,8 @@ def test_verify_adoption_requires_reachable_full_source(runner, work) -> None:
     invoke_ok(
         runner,
         [
-                "--json",
-                "agents",
+            "--json",
+            "agents",
             "adopt",
             "--apply",
             "--backup",
@@ -141,7 +141,9 @@ def test_verify_adoption_requires_reachable_full_source(runner, work) -> None:
     assert "Full source-preserving copy" in (work / "AGENTS.md").read_text()
 
 
-def test_adopt_global_root_is_used_from_another_directory(runner, work, monkeypatch) -> None:
+def test_adopt_global_root_is_used_from_another_directory(
+    runner, work, monkeypatch
+) -> None:
     invoke_ok(runner, ["init"])
     target = work / "AGENTS.md"
     target.write_text("# Notes\n\n## Guidance\n\nKeep this.")

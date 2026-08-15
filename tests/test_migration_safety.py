@@ -12,7 +12,9 @@ def _tree_digest(root: Path) -> str:
     for path in sorted(root.rglob("*")):
         relative = path.relative_to(root).as_posix()
         if path.is_file():
-            entries.append(f"{relative}\0{hashlib.sha256(path.read_bytes()).hexdigest()}")
+            entries.append(
+                f"{relative}\0{hashlib.sha256(path.read_bytes()).hexdigest()}"
+            )
         else:
             entries.append(f"{relative}\0<dir>")
     return hashlib.sha256("\n".join(entries).encode()).hexdigest()
@@ -55,7 +57,9 @@ def test_storage_v2_dry_run_is_filesystem_read_only(runner, work: Path) -> None:
     assert _tree_digest(work / ".ledger") == before
 
 
-def test_storage_v2_plan_rejects_changed_source_before_writes(runner, work: Path) -> None:
+def test_storage_v2_plan_rejects_changed_source_before_writes(
+    runner, work: Path
+) -> None:
     invoke_ok(runner, ["init"])
     sidecar = _sidecar(work)
     plan_file = work / ".ledger/migrations/storage-v2.json"

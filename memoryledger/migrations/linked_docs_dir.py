@@ -12,8 +12,12 @@ from ..errors import MemoryledgerError
 from ..guardrails import safe_to_replace
 from ..models import GENERATED_MARKER
 from ..project import resolve_workspace, workspace_as_compat_config
-from ..storage import linked_docs_dir_migration
-from .plan_io import PlanSerializationError, read_plan_file, serialize_plan, write_plan_file
+from .plan_io import (
+    PlanSerializationError,
+    read_plan_file,
+    serialize_plan,
+    write_plan_file,
+)
 
 LINKED_DOCS_DIR = "linked-docs-dir"
 LEGACY_DIR = "docs/agents"
@@ -21,10 +25,7 @@ CANONICAL_DIR = "agent_docs"
 
 
 def _fingerprints(root: Path, paths: list[str]) -> dict[str, str]:
-    return {
-        rel: hashlib.sha256((root / rel).read_bytes()).hexdigest()
-        for rel in paths
-    }
+    return {rel: hashlib.sha256((root / rel).read_bytes()).hexdigest() for rel in paths}
 
 
 class LinkedDocsDirMigration:
@@ -52,7 +53,9 @@ class LinkedDocsDirMigration:
             "skip": manual,
             "pending": pending,
             "config_path": str(config.config_path),
-            "config_sha256": hashlib.sha256(config.config_path.read_bytes()).hexdigest(),
+            "config_sha256": hashlib.sha256(
+                config.config_path.read_bytes()
+            ).hexdigest(),
             "source_fingerprints": _fingerprints(root, generated),
         }
 
@@ -78,7 +81,8 @@ class LinkedDocsDirMigration:
     ) -> Mapping[str, object]:
         if adopt_project_uuid:
             raise MemoryledgerError(
-                "INVALID_ARGUMENT", "--adopt-project-uuid only applies to storage-layout"
+                "INVALID_ARGUMENT",
+                "--adopt-project-uuid only applies to storage-layout",
             )
         data = self._plan_data(root)
         migration_id = hashlib.sha256(
@@ -119,7 +123,8 @@ class LinkedDocsDirMigration:
     ) -> Mapping[str, object]:
         if adopt_project_uuid:
             raise MemoryledgerError(
-                "INVALID_ARGUMENT", "--adopt-project-uuid only applies to storage-layout"
+                "INVALID_ARGUMENT",
+                "--adopt-project-uuid only applies to storage-layout",
             )
         current = self._plan_data(root)
         if plan_file is not None:
@@ -127,7 +132,9 @@ class LinkedDocsDirMigration:
             try:
                 saved = read_plan_file(path, expected_migration=self.name)
             except PlanSerializationError as exc:
-                raise MemoryledgerError("INVALID_PLAN_FILE", str(exc), exc.details) from exc
+                raise MemoryledgerError(
+                    "INVALID_PLAN_FILE", str(exc), exc.details
+                ) from exc
             domain = saved.get("domain")
             if (
                 not isinstance(domain, dict)
@@ -141,7 +148,12 @@ class LinkedDocsDirMigration:
         if not current["pending"]:
             return {"migration": self.name, **current, "mutated": False}
         if dry_run:
-            return {"migration": self.name, **current, "mutated": False, "dry_run": True}
+            return {
+                "migration": self.name,
+                **current,
+                "mutated": False,
+                "dry_run": True,
+            }
         source = root / LEGACY_DIR
         target_root = root / CANONICAL_DIR
         moves = [str(item) for item in current["move"]]

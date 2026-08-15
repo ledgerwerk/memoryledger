@@ -7,7 +7,12 @@ from memoryledger.storage import default_config_text
 
 
 def test_quickstart_and_storage_examples(runner, work: Path) -> None:
-    assert runner.invoke(__import__("memoryledger.cli", fromlist=["app"]).app, ["init"]).exit_code == 0
+    assert (
+        runner.invoke(
+            __import__("memoryledger.cli", fromlist=["app"]).app, ["init"]
+        ).exit_code
+        == 0
+    )
     created = runner.invoke(
         __import__("memoryledger.cli", fromlist=["app"]).app,
         ["memory", "create", "--kind", "rule", "--title", "Use plans", "--stdin"],
@@ -19,8 +24,16 @@ def test_quickstart_and_storage_examples(runner, work: Path) -> None:
         ["review", "accept", "memory-0001", "--reason", "User approved."],
     )
     assert accepted.exit_code == 0, accepted.output
-    for command in (["preview"], ["build"], ["export"], ["storage", "where"], ["storage", "validate"]):
-        result = runner.invoke(__import__("memoryledger.cli", fromlist=["app"]).app, command)
+    for command in (
+        ["preview"],
+        ["build"],
+        ["export"],
+        ["storage", "where"],
+        ["storage", "validate"],
+    ):
+        result = runner.invoke(
+            __import__("memoryledger.cli", fromlist=["app"]).app, command
+        )
         assert result.exit_code == 0, f"{command}: {result.output}"
     status = runner.invoke(
         __import__("memoryledger.cli", fromlist=["app"]).app,
@@ -45,6 +58,8 @@ def test_adoption_preview_and_migration_plan(runner, work: Path, monkeypatch) ->
         default_config_text("legacy", ".memoryledger"),
         encoding="utf-8",
     )
-    migration = runner.invoke(app, ["migrate", "plan", "storage-layout", "--output", "plan.toml"])
+    migration = runner.invoke(
+        app, ["migrate", "plan", "storage-layout", "--output", "plan.toml"]
+    )
     assert migration.exit_code == 0, migration.output
     assert (legacy / "plan.toml").exists()

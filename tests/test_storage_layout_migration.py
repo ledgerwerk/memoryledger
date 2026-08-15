@@ -5,7 +5,6 @@ from pathlib import Path
 
 from .conftest import invoke_ok
 
-
 CANONICAL_UUID = "4a9cdcde-c739-4bcc-a558-1903f3a40e28"
 LEGACY_UUID = "54158654-ca08-4e84-a2ac-a71346fc67d5"
 
@@ -121,9 +120,7 @@ def test_storage_layout_requires_explicit_uuid_adoption_and_preserves_ledgers(
     )
     assert applied["result"]["phase"] == "complete"
     journal = (
-        fixture
-        / ".ledger/migrations"
-        / f"{planned['result']['migration_id']}.toml"
+        fixture / ".ledger/migrations" / f"{planned['result']['migration_id']}.toml"
     )
     recovered = json.loads(
         invoke_ok(

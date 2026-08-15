@@ -13,7 +13,9 @@ def _registered_paths() -> tuple[set[str], set[str]]:
     visible: set[str] = set()
     all_paths: set[str] = set()
 
-    def walk(command, prefix: tuple[str, ...] = (), hidden_parent: bool = False) -> None:
+    def walk(
+        command, prefix: tuple[str, ...] = (), hidden_parent: bool = False
+    ) -> None:
         hidden = hidden_parent or bool(getattr(command, "hidden", False))
         children = getattr(command, "commands", None)
         if children is not None:
@@ -41,11 +43,7 @@ def test_catalog_matches_visible_and_registered_commands() -> None:
     assert all(not entry.deprecated or entry.replacement for entry in entries)
 
     canonical = {entry.path for entry in entries if not entry.deprecated}
-    aliases = {
-        alias
-        for entry in entries
-        for alias in entry.aliases
-    }
+    aliases = {alias for entry in entries for alias in entry.aliases}
     assert not canonical & aliases
     assert not aliases & set(paths)
 
@@ -72,6 +70,7 @@ def test_commands_json_uses_ledgerwerk_envelope_and_catalog_entries(runner) -> N
     assert payload["schema"] == "ledgerwerk.cli.v1"
     assert payload["ok"] is True
     documented = payload["result"]["commands"]
-    assert [item["path"] for item in documented] == [entry.path for entry in CATALOG.entries]
+    assert [item["path"] for item in documented] == [
+        entry.path for entry in CATALOG.entries
+    ]
     assert len({item["path"] for item in documented}) == len(documented)
-

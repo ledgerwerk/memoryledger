@@ -729,9 +729,7 @@ def review_list(json_output: bool = typer.Option(False, "--json")) -> None:
     return memory_list(status="candidate", json_output=json_output)
 
 
-def _review_bulk(
-    status: str, reason: str, state: CommonCLIState
-) -> list[str]:
+def _review_bulk(status: str, reason: str, state: CommonCLIState) -> list[str]:
     if not reason.strip():
         raise MemoryledgerError("MISSING_REASON", "bulk review requires --reason")
     _config, store = _load_from_root(state.root)
@@ -741,7 +739,6 @@ def _review_bulk(
             continue
         transition(store, memory.id, status, reason)
         changed.append(memory.id)
-    key = "accepted" if status == "accepted" else "rejected"
     return changed
 
 
@@ -774,7 +771,11 @@ def review_accept(
         emit_success(
             state,
             "review accept",
-            result={"memory_id": memory.id, "status": memory.status, "version": memory.version},
+            result={
+                "memory_id": memory.id,
+                "status": memory.status,
+                "version": memory.version,
+            },
             human_output=memory.id,
         )
     except Exception as exc:
@@ -810,7 +811,11 @@ def review_reject(
         emit_success(
             state,
             "review reject",
-            result={"memory_id": memory.id, "status": memory.status, "version": memory.version},
+            result={
+                "memory_id": memory.id,
+                "status": memory.status,
+                "version": memory.version,
+            },
             human_output=memory.id,
         )
     except Exception as exc:
@@ -1087,7 +1092,9 @@ def schema_values(
         state,
         "schema values",
         result=data,
-        human_output="\n".join(f"{key}: {', '.join(values)}" for key, values in data.items()),
+        human_output="\n".join(
+            f"{key}: {', '.join(values)}" for key, values in data.items()
+        ),
     )
 
 

@@ -5,13 +5,18 @@ Converts sidecar-based memory records to single frontmatter Markdown files.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 import hashlib
 import json
+from collections.abc import Mapping
 from pathlib import Path
 
-from .plan_io import PlanSerializationError, read_plan_file, serialize_plan, write_plan_file
 from ..errors import MemoryledgerError
+from .plan_io import (
+    PlanSerializationError,
+    read_plan_file,
+    serialize_plan,
+    write_plan_file,
+)
 
 STORAGE_V2 = "storage-v2"
 
@@ -56,7 +61,8 @@ class StorageV2Migration:
 
         if adopt_project_uuid:
             raise MemoryledgerError(
-                "INVALID_ARGUMENT", "--adopt-project-uuid only applies to storage-layout"
+                "INVALID_ARGUMENT",
+                "--adopt-project-uuid only applies to storage-layout",
             )
         workspace = resolve_workspace(root)
         config = workspace_as_compat_config(workspace)
@@ -120,9 +126,9 @@ class StorageV2Migration:
                     "storage-v2 plan project root does not match --root",
                 )
             domain = saved.get("domain")
-            if not isinstance(domain, dict) or domain.get("source_fingerprints") != plan.get(
+            if not isinstance(domain, dict) or domain.get(
                 "source_fingerprints"
-            ):
+            ) != plan.get("source_fingerprints"):
                 raise MemoryledgerError(
                     "STORAGE_MIGRATION_SOURCE_CHANGED",
                     "storage-v2 source changed since the plan was written",
