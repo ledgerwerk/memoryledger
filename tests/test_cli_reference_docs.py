@@ -31,4 +31,6 @@ def test_cli_reference_marker_and_canonical_paths() -> None:
             assert text.count(f"### `{entry.path}`") == 1
     assert "### `memory edit`" not in text
     assert "### `storage verify`" not in text
+    assert "type `str`" not in text
+    assert "type `int`" not in text
     assert "2026-" not in text

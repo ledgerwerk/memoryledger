@@ -139,11 +139,13 @@ class StorageV2Migration:
     def _source_fingerprints(storage_dir: Path) -> dict[str, str]:
         result: dict[str, str] = {}
         base = storage_dir / "memories"
-        for path in sorted(base.glob("memory-*/**")):
-            if path.is_file():
-                result[str(path.relative_to(storage_dir))] = hashlib.sha256(
-                    path.read_bytes()
-                ).hexdigest()
+        legacy_dirs = sorted(path.parent for path in base.glob("memory-*/memory.yaml"))
+        for legacy_dir in legacy_dirs:
+            for path in sorted(legacy_dir.rglob("*")):
+                if path.is_file():
+                    result[str(path.relative_to(storage_dir))] = hashlib.sha256(
+                        path.read_bytes()
+                    ).hexdigest()
         return result
 
     def recover(

@@ -93,6 +93,22 @@ def test_storage_v2_plan_rejects_changed_source_before_writes(
     assert not (work / ".ledger/memoryledger/data/memories/memory-0001.md").exists()
 
 
+def test_storage_v2_plan_fingerprints_nested_sidecar_files(tmp_path: Path) -> None:
+    from memoryledger.migrations.storage_v2 import StorageV2Migration
+
+    storage_dir = tmp_path / ".ledger/memoryledger/data"
+    memory_dir = storage_dir / "memories/memory-0001"
+    memory_dir.mkdir(parents=True)
+    (memory_dir / "memory.yaml").write_text("id: memory-0001\n")
+    version = memory_dir / "versions/v0001.yaml"
+    version.parent.mkdir()
+    version.write_text("version: 1\n")
+
+    fingerprints = StorageV2Migration._source_fingerprints(storage_dir)
+
+    assert "memories/memory-0001/versions/v0001.yaml" in fingerprints
+
+
 def test_storage_v2_apply_backs_up_before_removal_and_is_idempotent(
     runner, work: Path
 ) -> None:

@@ -102,11 +102,16 @@ def _group(path: str) -> str:
     return "Automation"
 
 
+def _canonical_type_name(parameter: Any) -> str:
+    type_name = getattr(parameter.type, "name", None) or parameter.param_type_name
+    return {"str": "text", "int": "integer"}.get(type_name, type_name)
+
+
 def _format_parameter(parameter: Any) -> str:
     opts = ", ".join(parameter.opts + getattr(parameter, "secondary_opts", []))
     required = "required" if parameter.required else "optional"
     kind = "argument" if parameter.param_type_name == "argument" else "option"
-    type_name = getattr(parameter.type, "name", None) or parameter.param_type_name
+    type_name = _canonical_type_name(parameter)
     details = f"{kind}; {required}; type `{type_name}`"
     if getattr(parameter, "is_flag", False):
         details += "; flag"
