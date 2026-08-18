@@ -137,9 +137,7 @@ def init_canonical_workspace(
 
     root = (root or Path.cwd()).resolve()
     manifest_path = root / ".ledger" / "ledger.toml"
-    if manifest_path.exists():
-        loaded = _load_canonical(root)
-        return resolve_canonical_workspace(root, loaded)
+    manifest_exists = manifest_path.exists()
     project_uuid = str(uuid.uuid4())
     name = project_name or root.name
     from ledgercore.config import LedgerProjectLocator
@@ -149,28 +147,58 @@ def init_canonical_workspace(
         MountDefinition,
     )
 
-    manifest = LedgerProjectManifest(
-        schema_version=3,
-        project_uuid=project_uuid,
-        project_name=name,
-        ledgers={
-            TOOL_NAME: LedgerRegistration(
-                name=TOOL_NAME,
-                mounts={
-                    "data": MountDefinition("data", "project"),
-                    "artifacts": MountDefinition("artifacts", "cache"),
-                },
+    def memoryledger_registration() -> LedgerRegistration:
+        return LedgerRegistration(
+            name=TOOL_NAME,
+            mounts={
+                "data": MountDefinition("data", "project"),
+                "artifacts": MountDefinition("artifacts", "cache"),
+            },
+        )
+
+    local_overrides: Any | None = None
+    if manifest_exists:
+        loaded = _load_canonical(root)
+        if TOOL_NAME in loaded.manifest.ledgers:
+            return resolve_canonical_workspace(root, loaded)
+        legacy_config = find_legacy_config(root)
+        if legacy_config is not None:
+            raise MemoryledgerError(
+                "MIGRATION_REQUIRED",
+                "Legacy Memoryledger state exists; migrate it before registering "
+                "Memoryledger in the shared manifest",
             )
-        },
+        manifest = LedgerProjectManifest(
+            schema_version=loaded.manifest.schema_version,
+            project_uuid=loaded.manifest.project_uuid,
+            project_name=loaded.manifest.project_name,
+            ledgers={
+                **loaded.manifest.ledgers,
+                TOOL_NAME: memoryledger_registration(),
+            },
+        )
+        locator = loaded.locator
+        local_overrides = loaded.local_overrides
+    else:
+        manifest = LedgerProjectManifest(
+            schema_version=3,
+            project_uuid=project_uuid,
+            project_name=name,
+            ledgers={TOOL_NAME: memoryledger_registration()},
+        )
+        locator = LedgerProjectLocator(
+            root,
+            root / ".ledger",
+            manifest_path,
+            root / ".ledger" / "ledger.local.toml",
+            "canonical",
+        )
+    layout = ledgercore.resolve_ledger_layout(
+        locator,
+        manifest,
+        TOOL_NAME,
+        local_overrides=local_overrides,
     )
-    locator = LedgerProjectLocator(
-        root,
-        root / ".ledger",
-        manifest_path,
-        root / ".ledger" / "ledger.local.toml",
-        "canonical",
-    )
-    layout = ledgercore.resolve_ledger_layout(locator, manifest, TOOL_NAME)
     if layout.tool_config_path is None:
         raise MemoryledgerError(
             "INVALID_LEDGER_LAYOUT", "canonical tool config path is missing"
@@ -193,7 +221,9 @@ def init_canonical_workspace(
         {"next_memory_number": 1, "next_import_number": 1},
     )
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
-    ledgercore.write_ledger_manifest(manifest_path, manifest, preserve_comments=False)
+    ledgercore.write_ledger_manifest(
+        manifest_path, manifest, preserve_comments=manifest_exists
+    )
     return resolve_canonical_workspace(root, _load_canonical(root))
 
 

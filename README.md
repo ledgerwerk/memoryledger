@@ -26,6 +26,10 @@ with tool config at `.ledger/memoryledger/config.toml` and durable records under
 `artifacts=cache` mounts and binding markers; the artifacts cache is initialized
 only when a preview is written.
 
+If a valid shared `.ledger/ledger.toml` already exists for other Ledger tools,
+`memoryledger init` preserves that project identity and existing registrations
+and appends the Memoryledger registration to the shared manifest.
+
 Inspect layout without creating state with:
 
 ```bash

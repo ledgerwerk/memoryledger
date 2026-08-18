@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from memoryledger.cli import app  # noqa: E402
-from memoryledger.command_catalog import CATALOG  # noqa: E402
+from memoryledger.cli import app
+from memoryledger.command_catalog import CATALOG
 
 OUTPUT = ROOT / "docs" / "reference" / "cli.md"
 MARKER = (

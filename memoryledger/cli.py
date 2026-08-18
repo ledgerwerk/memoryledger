@@ -134,7 +134,7 @@ def _load() -> tuple[Any, Any]:
 
 def _handle_error(exc: Exception, state: CommonCLIState | None = None) -> None:
     if isinstance(exc, typer.Exit):
-        raise
+        raise exc
     cli_error = translate_error(exc)
     emit_error(state or get_state(), "", cli_error)
 

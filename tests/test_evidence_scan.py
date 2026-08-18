@@ -26,23 +26,19 @@ def test_scan_preview_and_candidate_deduplication(runner, work) -> None:
 def test_scan_detects_quality_signals(runner, work) -> None:
     invoke_ok(runner, ["init"])
     (work / "pyproject.toml").write_text(
-        "\n".join(
-            [
-                "[project]",
-                'name = "example"',
-                'requires-python = ">=3.10"',
-                "",
-                "[tool.mypy]",
-                "check_untyped_defs = true",
-                "",
-                "[tool.ruff.lint]",
-                'select = ["E", "F"]',
-                "",
-                "[tool.pytest.ini_options]",
-                'testpaths = ["tests"]',
-            ]
-        )
-        + "\n"
+        """[project]
+name = "example"
+requires-python = ">=3.10"
+
+[tool.mypy]
+check_untyped_defs = true
+
+[tool.ruff.lint]
+select = ["E", "F"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+"""
     )
     (work / ".pre-commit-config.yaml").write_text("repos: []\n")
     preview = json.loads(invoke_ok(runner, ["evidence", "scan", "--json"]).output)

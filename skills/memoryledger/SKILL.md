@@ -108,6 +108,10 @@ Canonical durable Memoryledger state is owned by Ledgercore schema 3:
 - durable data: `.ledger/memoryledger/data/`
 - rendered previews: the resolved `artifacts` cache mount
 
+If a valid shared `.ledger/ledger.toml` already exists for other Ledger tools,
+`memoryledger init` preserves that project identity and existing registrations
+and appends the Memoryledger registration to the shared manifest.
+
 Use `memoryledger storage where` and `memoryledger storage validate --strict` for
 read-only diagnostics. Do not manually copy `.memoryledger` into `.ledger`.
 Migrate an existing legacy project explicitly with

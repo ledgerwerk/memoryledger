@@ -16,6 +16,7 @@ def test_cli_reference_is_current() -> None:
         cwd=ROOT,
         capture_output=True,
         text=True,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
 

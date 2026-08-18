@@ -60,7 +60,7 @@ def _bullet(title: str, content: str) -> str:
     one = " ".join(
         line.strip() for line in content.strip().splitlines() if line.strip()
     )
-    if one.startswith("-") or one.startswith("1."):
+    if one.startswith(("-", "1.")):
         return content.strip()
     return f"- {one}"
 

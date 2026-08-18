@@ -85,7 +85,7 @@ def require_supported_ledgercore() -> None:
 
 
 __all__ = [
-    # CLI contracts
+    "LEDGERCORE_VERSION_UNSUPPORTED",
     "CLIError",
     "CLIWarning",
     "CommandInventory",
@@ -93,15 +93,12 @@ __all__ = [
     "CommonCLIState",
     "ErrorEnvelope",
     "ExitCode",
+    "LedgercoreVersionUnsupported",
     "SuccessEnvelope",
     "deprecated_command_warning",
     "deprecated_executable_warning",
     "deprecated_option_warning",
-    # Manifest/layout
+    "require_supported_ledgercore",
     "resolve_ledger_layout",
     "validate_ledger_layout_storage",
-    # Version checking
-    "require_supported_ledgercore",
-    "LedgercoreVersionUnsupported",
-    "LEDGERCORE_VERSION_UNSUPPORTED",
 ]

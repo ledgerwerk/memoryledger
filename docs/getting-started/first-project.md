@@ -3,6 +3,10 @@
 `memoryledger init` discovers or creates the canonical Ledgercore project and
 registers Memoryledger. The relevant project-local files are:
 
+If a valid shared `.ledger/ledger.toml` already exists for other Ledger tools,
+`memoryledger init` preserves that project identity and existing registrations
+and adds the Memoryledger registration to the shared manifest.
+
 ```text
 .ledger/
 ├── ledger.toml

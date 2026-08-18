@@ -79,7 +79,7 @@ def emit_success(
             msg += f" Use `{w.replacement}` instead."
         typer.echo(msg, err=True)
     if human_output is not None:
-        typer.echo(human_output, nl=False if human_output.endswith("\n") else True)
+        typer.echo(human_output, nl=not human_output.endswith("\n"))
 
 
 def emit_error(
