@@ -1,0 +1,87 @@
+schema_version = 3
+migration_id = "ee4774d670da417d85a3038393007ff9"
+project_uuid = "4a9cdcde-c739-4bcc-a558-1903f3a40e28"
+phase = "complete"
+mode = "copy"
+verify = "sha256"
+project_root = "/home/nahrstaedt/src/ledger/memoryledger"
+requires_staged_validation = false
+requires_activated_validation = false
+requires_finalization = false
+quiescence_completed = true
+staged_validated = []
+activated_validated = []
+finalized = false
+plan_digest = "70c9d7213e4220d34d5c6daccd2d0220b0d43a305ba4b42740957247b2f57495"
+created_at = "2026-12-07T11:58:42Z"
+updated_at = "2026-12-07T11:58:42Z"
+
+[lock_identity]
+migration_id = "ee4774d670da417d85a3038393007ff9"
+owner = "ledgercore"
+pid = 1067665
+
+[items.0]
+item_index = 0
+component = "mount"
+tool_name = "taskledger"
+mount_name = "data"
+source = "/home/nahrstaedt/src/ledger/ledger/task/memoryledger"
+destination = "/home/nahrstaedt/src/ledger/ledger/taskledger/4a9cdcde-c739-4bcc-a558-1903f3a40e28/data"
+strategy = "copy"
+destination_policy = "create-only"
+state = "complete"
+expected_before_state = "absent"
+stage_path = "/home/nahrstaedt/src/ledger/ledger/taskledger/4a9cdcde-c739-4bcc-a558-1903f3a40e28/.data.migrating-ee4774d670da417d85a3038393007ff9-0"
+backup_path = "/home/nahrstaedt/src/ledger/ledger/taskledger/4a9cdcde-c739-4bcc-a558-1903f3a40e28/.data.backup-ee4774d670da417d85a3038393007ff9-0"
+
+[items.0.source_binding]
+schema_version = 1
+layout_version = 3
+project_uuid = "4a9cdcde-c739-4bcc-a558-1903f3a40e28"
+tool = "taskledger"
+mount = "data"
+storage = "project"
+
+[items.0.destination_binding]
+schema_version = 1
+layout_version = 3
+project_uuid = "4a9cdcde-c739-4bcc-a558-1903f3a40e28"
+tool = "taskledger"
+mount = "data"
+storage = "external"
+
+[items.0.staged_fingerprint]
+algorithm = "sha256-tree-v1"
+digest = "a7213366db4fc205615211dc4586bf4eadefec8b7e97a10b108aa9e30331c4ac"
+file_count = 319
+total_bytes = 1028389
+
+[items.0.activated_fingerprint]
+algorithm = "sha256-tree-v1"
+digest = "a7213366db4fc205615211dc4586bf4eadefec8b7e97a10b108aa9e30331c4ac"
+file_count = 319
+total_bytes = 1028389
+
+[config_switches.0]
+kind = "manifest"
+destination = "/home/nahrstaedt/src/ledger/memoryledger/.ledger/ledger.toml"
+state = "activated"
+backup_path = "/home/nahrstaedt/src/ledger/memoryledger/.ledger/.ledger.toml.backup-ee4774d670da417d85a3038393007ff9"
+intent_written = true
+applied = true
+verified = true
+previous_content = "schema_version = 3\n\n[project]\nuuid = \"4a9cdcde-c739-4bcc-a558-1903f3a40e28\"\nname = \"memoryledger\"\n\n[ledgers.releaseledger.mounts.data]\nstorage = \"project\"\n\n[ledgers.releaseledger.mounts.indexes]\nstorage = \"cache\"\n\n[ledgers.taskledger.mounts.data]\nstorage = \"external\"\nroot = \"../ledger\"\n\n[ledgers.taskledger.mounts.indexes]\nstorage = \"cache\"\n\n[ledgers.documentledger.mounts.data]\nstorage = \"project\"\n\n[ledgers.documentledger.mounts.artifacts]\nstorage = \"cache\"\n\n[ledgers.memoryledger.mounts.data]\nstorage = \"project\"\n\n[ledgers.memoryledger.mounts.artifacts]\nstorage = \"cache\"\n"
+target_content = "schema_version = 3\n\n[project]\nuuid = \"4a9cdcde-c739-4bcc-a558-1903f3a40e28\"\nname = \"memoryledger\"\n\n[ledgers.releaseledger.mounts.data]\nstorage = \"project\"\n\n[ledgers.releaseledger.mounts.indexes]\nstorage = \"cache\"\n\n[ledgers.taskledger.mounts.data]\nstorage = \"external\"\nroot = \"../ledger\"\n\n[ledgers.taskledger.mounts.runtime]\nstorage = \"user-data\"\n\n[ledgers.taskledger.mounts.logs]\nstorage = \"user-data\"\n\n[ledgers.taskledger.mounts.indexes]\nstorage = \"cache\"\n\n[ledgers.documentledger.mounts.data]\nstorage = \"project\"\n\n[ledgers.documentledger.mounts.artifacts]\nstorage = \"cache\"\n\n[ledgers.memoryledger.mounts.data]\nstorage = \"project\"\n\n[ledgers.memoryledger.mounts.artifacts]\nstorage = \"cache\"\n"
+
+[config_switches.0.expected_before_fingerprint]
+algorithm = "sha256-file-v1"
+digest = "00483c82715e91c40904daa90cafffe5be585429a7b83288c5ba367515b3a0ee"
+file_count = 1
+total_bytes = 576
+
+[config_switches.0.target_fingerprint]
+algorithm = "sha256-file-v1"
+digest = "cf644fcf53685ac6509515a572b707f5ab88c1408a4212f0c87ced308ef13d59"
+file_count = 1
+total_bytes = 691
