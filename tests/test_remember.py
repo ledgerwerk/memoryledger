@@ -148,3 +148,26 @@ def test_remember_requires_three_admission_criteria_for_candidates(runner) -> No
     assert result.exit_code != 0
     payload = json.loads(result.output)
     assert payload["error"]["details"]["domain_code"] == "INSUFFICIENT_ADMISSION"
+
+
+def test_remember_rejects_handoff_kind(runner) -> None:
+    from memoryledger.cli import app
+
+    invoke_ok(runner, ["init"])
+    result = runner.invoke(
+        app,
+        [
+            "remember",
+            "--type",
+            "handoff",
+            "--summary",
+            "Temporary task state",
+            "--scope",
+            "repo",
+            "--text",
+            "Do not capture this as durable memory.",
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "invalid_kind" in result.output

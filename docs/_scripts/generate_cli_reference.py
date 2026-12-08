@@ -39,6 +39,7 @@ GROUPS = {
     "Review": {"review"},
     "Evidence": {"evidence"},
     "Import": {"import"},
+    "Experience": {"ingest", "run", "dream"},
     "Agents": {"agents"},
     "Templates": {"template"},
     "Storage": {"storage"},

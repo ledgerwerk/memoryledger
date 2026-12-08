@@ -6,6 +6,7 @@ Task-oriented recipes for managing memory and its derived agent documentation.
 :maxdepth: 1
 
 memory-workflow
+agent-memory-loop
 agents-md
 adopt-existing-agents
 nested-agents

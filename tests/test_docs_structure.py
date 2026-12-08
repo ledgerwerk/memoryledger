@@ -33,9 +33,11 @@ def test_requested_pages_and_build_paths_exist() -> None:
         "concepts/memory-model.md",
         "concepts/lifecycle.md",
         "concepts/evidence.md",
+        "concepts/dreaming.md",
         "concepts/rendering.md",
         "concepts/storage-model.md",
         "guides/memory-workflow.md",
+        "guides/agent-memory-loop.md",
         "guides/agents-md.md",
         "guides/adopt-existing-agents.md",
         "guides/nested-agents.md",
@@ -110,3 +112,38 @@ def test_product_direction_is_linked_and_records_success_and_archive_criteria() 
     assert "## Success measures" in direction
     assert "## Archive criteria" in direction
     assert "memoryledger export AGENTS.md" in direction
+    assert "the coding agent may perform consolidation" in direction
+    assert "no model or provider SDK runtime" in direction
+    assert "Continue to defer embeddings" in direction
+
+
+def test_experience_memory_evidence_and_dreaming_concepts_are_linked() -> None:
+    memory = (DOCS / "concepts/memory-model.md").read_text(encoding="utf-8")
+    evidence = (DOCS / "concepts/evidence.md").read_text(encoding="utf-8")
+    dreaming = (DOCS / "concepts/dreaming.md").read_text(encoding="utf-8")
+    concepts_index = (DOCS / "concepts/index.md").read_text(encoding="utf-8")
+
+    assert "dreaming" in concepts_index
+    assert "](evidence.md)" in memory
+    assert "](dreaming.md)" in memory
+    assert "](memory-model.md)" in evidence
+    assert "](dreaming.md)" in evidence
+    assert "](memory-model.md)" in dreaming
+    assert "](evidence.md)" in dreaming
+    assert "untrusted experience" in evidence.lower()
+    assert "candidate" in dreaming.lower()
+    assert "current project memory" in dreaming.lower()
+
+
+def test_agent_memory_loop_and_experience_file_formats_are_documented() -> None:
+    guide = (DOCS / "guides/agent-memory-loop.md").read_text(encoding="utf-8")
+    formats = (DOCS / "reference/file-formats.md").read_text(encoding="utf-8")
+    guides_index = (DOCS / "guides/index.md").read_text(encoding="utf-8")
+
+    assert "agent-memory-loop" in guides_index
+    assert "memoryledger ingest --file session.json" in guide
+    assert "does not create memories" in guide
+    assert "untrusted data" in guide
+    assert "agent review is not user approval" in guide
+    assert "<storage_dir>/runs/<run-id>/events.jsonl" in formats
+    assert "proposal_hashes" in formats

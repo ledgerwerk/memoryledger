@@ -52,3 +52,47 @@ def test_handoff_lifecycle_is_persistent_and_separate_from_memories(
         invoke_ok(runner, ["--json", "handoff", "close", "handoff-0001"]).output
     )["result"]
     assert repeated_close == closed
+
+
+def test_context_includes_handoff_only_when_requested_and_within_budget(
+    runner, work: Path
+) -> None:
+    invoke_ok(runner, ["init"])
+    context_args = ["--json", "context", "--task", "migration"]
+    before_handoff = invoke_ok(runner, context_args).output
+    empty_opt_in = json.loads(
+        invoke_ok(runner, [*context_args, "--include-handoff"]).output
+    )["result"]
+    assert empty_opt_in["markdown"] == json.loads(before_handoff)["result"]["markdown"]
+
+    invoke_ok(
+        runner,
+        [
+            "--json",
+            "handoff",
+            "create",
+            "--task",
+            "Continue migration",
+            "--text",
+            "Run focused migration tests.",
+        ],
+    )
+    after_handoff = invoke_ok(runner, context_args).output
+    assert after_handoff == before_handoff
+
+    opted_in = json.loads(
+        invoke_ok(
+            runner,
+            [*context_args, "--include-handoff", "--budget-chars", "160"],
+        ).output
+    )["result"]
+    assert opted_in["markdown"].startswith("# Current task handoff")
+    assert "Task: Continue migration" in opted_in["markdown"]
+    assert "Run focused migration tests." in opted_in["markdown"]
+    assert opted_in["used_chars"] <= opted_in["budget_chars"]
+
+    invoke_ok(runner, ["handoff", "close", "handoff-0001"])
+    closed_handoff = json.loads(
+        invoke_ok(runner, [*context_args, "--include-handoff"]).output
+    )["result"]
+    assert "# Current task handoff" not in closed_handoff["markdown"]

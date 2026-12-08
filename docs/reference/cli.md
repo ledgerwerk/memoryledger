@@ -223,6 +223,192 @@ memoryledger evidence scan
 
 See the adjacent command group and the [workflow guide](../guides/memory-workflow).
 
+## Experience
+
+### `dream apply`
+
+Prevalidate and apply dream proposals as candidate memories.
+
+- **Audience:** `agent`
+- **Stability:** `beta`
+- **Effect:** `ledger-write`
+- **Workspace:** `True`
+- **Target:** `none`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger dream apply`
+
+**Arguments and options**
+
+- `--file` — option; optional; type `path`
+- `--stdin` — option; optional; type `boolean`; flag
+
+**Example**
+
+```bash
+memoryledger dream apply
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
+
+### `dream prepare`
+
+Prepare a bounded, read-only bundle for agent-driven memory consolidation.
+
+- **Audience:** `agent`
+- **Stability:** `beta`
+- **Effect:** `read`
+- **Workspace:** `True`
+- **Target:** `optional`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger dream prepare`
+
+**Arguments and options**
+
+- `--run` — option; optional; type `text`; default `[]`
+- `--latest` — option; optional; type `integer`
+- `--task` — option; optional; type `text`; default ``
+- `--path` — option; optional; type `text`; default `[]`
+- `--budget-chars` — option; optional; type `integer`; default `30000`
+
+**Example**
+
+```bash
+memoryledger dream prepare
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
+
+### `ingest`
+
+Ingest a sanitized session as run evidence without creating memories.
+
+- **Audience:** `agent`
+- **Stability:** `beta`
+- **Effect:** `ledger-write`
+- **Workspace:** `True`
+- **Target:** `none`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger ingest`
+
+**Arguments and options**
+
+- `--file` — option; optional; type `path`
+- `--stdin` — option; optional; type `boolean`; flag
+- `--current` — option; optional; type `boolean`; flag
+- `--format` — option; optional; type `text`
+- `--source` — option; optional; type `text`
+
+**Example**
+
+```bash
+memoryledger ingest
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
+
+### `run list`
+
+List persisted session runs in stable ID order.
+
+- **Audience:** `agent`
+- **Stability:** `beta`
+- **Effect:** `read`
+- **Workspace:** `True`
+- **Target:** `none`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger run list`
+
+**Arguments and options**
+
+- None.
+
+**Example**
+
+```bash
+memoryledger run list
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
+
+### `run show`
+
+Show one persisted session run or exact event.
+
+- **Audience:** `agent`
+- **Stability:** `beta`
+- **Effect:** `read`
+- **Workspace:** `True`
+- **Target:** `optional`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger run show`
+
+**Arguments and options**
+
+- `run_id` — argument; required; type `text`
+- `--event` — option; optional; type `text`
+
+**Example**
+
+```bash
+memoryledger run show
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
+
+### `run verify`
+
+Verify persisted run, event, and content hash integrity.
+
+- **Audience:** `agent`
+- **Stability:** `beta`
+- **Effect:** `read`
+- **Workspace:** `True`
+- **Target:** `required`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger run verify`
+
+**Arguments and options**
+
+- `run_id` — argument; required; type `text`
+
+**Example**
+
+```bash
+memoryledger run verify
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
+
 ## Import
 
 ### `import current-run`
@@ -341,6 +527,7 @@ Build a budgeted Markdown context packet and stale warnings.
 - `--max-items` — option; optional; type `integer`; default `10`
 - `--budget-chars` — option; optional; type `integer`; default `2500`
 - `--explain-score` — option; optional; type `boolean`; flag
+- `--include-handoff` — option; optional; type `boolean`; flag — Include the active task handoff.
 
 **Example**
 
@@ -494,6 +681,7 @@ Archive a memory record (convenience wrapper for set-status archived).
 
 - `memory_id` — argument; required; type `text`
 - `--reason` — option; required; type `text`
+- `--reviewer` — option; optional; type `text`; default `agent`
 
 **Example**
 
@@ -658,11 +846,44 @@ Change the lifecycle status of one memory.
 - `memory_id` — argument; required; type `text`
 - `status` — argument; required; type `text`
 - `--reason` — option; required; type `text`
+- `--reviewer` — option; optional; type `text`; default `agent`
 
 **Example**
 
 ```bash
 memoryledger memory set-status
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
+
+### `memory set-validity`
+
+Change the truth-validity status of one memory.
+
+- **Audience:** `both`
+- **Stability:** `stable`
+- **Effect:** `ledger-write`
+- **Workspace:** `True`
+- **Target:** `memory-ref`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger memory set-validity`
+
+**Arguments and options**
+
+- `memory_id` — argument; required; type `text`
+- `--status` — option; required; type `text`
+- `--reason` — option; required; type `text`
+- `--reviewer` — option; optional; type `text`; default `agent`
+
+**Example**
+
+```bash
+memoryledger memory set-validity
 ```
 
 **Related commands**
@@ -1410,6 +1631,7 @@ Accept one or all candidate memories.
 - `memory_id` — argument; optional; type `text`
 - `--all` — option; optional; type `boolean`; flag
 - `--reason` — option; required; type `text`
+- `--reviewer` — option; optional; type `text`; default `agent`
 
 **Example**
 
@@ -1470,6 +1692,7 @@ Reject one or all candidate memories.
 - `memory_id` — argument; optional; type `text`
 - `--all` — option; optional; type `boolean`; flag
 - `--reason` — option; required; type `text`
+- `--reviewer` — option; optional; type `text`; default `agent`
 
 **Example**
 

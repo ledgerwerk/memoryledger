@@ -1,0 +1,30 @@
+{
+  "schema": "memoryledger.session.v1",
+  "session": {
+    "id": "fabricated-session-v1-01",
+    "source": "fixture-session-v1",
+    "started_at": "2026-12-08T11:59:00Z",
+    "ended_at": "2026-12-08T12:01:00Z"
+  },
+  "entries": [
+    {
+      "id": "v1-user-01",
+      "type": "user_message",
+      "timestamp": "2026-12-08T11:59:10Z",
+      "text": "Fictional note: keep project storage paths deterministic."
+    },
+    {
+      "id": "v1-summary-02",
+      "type": "assistant_summary",
+      "timestamp": "2026-12-08T12:00:30Z",
+      "text": "Synthetic outcome: the storage-path test passed."
+    },
+    {
+      "id": "v1-hidden-03",
+      "type": "assistant_summary",
+      "visible": false,
+      "timestamp": "2026-12-08T12:00:45Z",
+      "text": "Synthetic hidden reasoning must not be stored."
+    }
+  ]
+}

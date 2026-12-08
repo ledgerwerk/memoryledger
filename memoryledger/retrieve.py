@@ -82,7 +82,11 @@ def recall_memories(
 
     freshness_by_id: dict[str, str] = {}
     for memory in memories:
-        if memory.status != "accepted" or memory.validity_status != "active":
+        if (
+            memory.status != "accepted"
+            or memory.validity_status != "active"
+            or memory.kind == "handoff"
+        ):
             continue
         anchor_status = "unanchored"
         if memory.anchors:
@@ -223,6 +227,10 @@ def _render_recall_item(item: RecallItem, content: str, explain_score: bool) -> 
         f"[{item.memory.id}] {item.memory.title}",
         f"Type: {item.memory.kind}; scope: {scope}",
     ]
+    if item.memory.applies_when:
+        lines.append(f"Applies when: {'; '.join(item.memory.applies_when)}")
+    if item.memory.invalidates_when:
+        lines.append(f"Invalidated when: {'; '.join(item.memory.invalidates_when)}")
     if explain_score:
         lines.append(f"Score: {item.score}")
         lines.extend(f"Why: {reason}" for reason in item.reasons)

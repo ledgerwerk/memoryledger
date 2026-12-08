@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 from .errors import MemoryledgerError
@@ -19,6 +20,69 @@ SECRET_RE = re.compile(
     r"(?i)(api[_-]?key|secret|password|token)\s*[=:]\s*['\"]?[A-Za-z0-9_./+-]{12,}"
 )
 PLACEHOLDER_RE = re.compile(r"\b(TBD|TODO:|<fill>)\b")
+
+
+MAX_RUN_EVENT_CHARS = 4_000
+MAX_RUN_EVENTS = 500
+MAX_NORMALIZED_RUN_CHARS = 1_000_000
+HIDDEN_REASONING_RE = re.compile(
+    r"<(?P<tag>think|thinking|analysis|reasoning)\b[^>]*>.*?(?:</(?P=tag)\s*>|$)",
+    re.IGNORECASE | re.DOTALL,
+)
+SENSITIVE_HEADER_RE = re.compile(
+    r"(?im)^(?P<header>authorization|cookie|set-cookie)\s*:\s*[^\r\n]+"
+)
+RUN_SECRET_RE = re.compile(
+    r"(?i)(?P<key>\b(?:[A-Z0-9_]*_)?(?:API[_-]?KEY|ACCESS[_-]?KEY(?:[_-]?ID)?|"
+    r"SECRET|PASSWORD|TOKEN|AUTHORIZATION|COOKIE|PRIVATE[_-]?KEY|DATABASE[_-]?URL)\b)"
+    r"(?P<separator>\s*[:=]\s*)(?P<value>\"[^\"]*\"|'[^']*'|[^\s,;]+)"
+)
+BEARER_RE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]{8,}={0,2}")
+BASE64_PAYLOAD_RE = re.compile(
+    r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{128,}={0,2}(?![A-Za-z0-9+/])"
+)
+ENVIRONMENT_ASSIGNMENT_RE = re.compile(r"(?m)^\s*[A-Z_][A-Z0-9_]*\s*=.*$")
+CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+@dataclass(frozen=True)
+class SanitizedText:
+    text: str
+    redactions: int
+
+
+def sanitize_run_text(text: str) -> SanitizedText:
+    redactions = 0
+    text, count = HIDDEN_REASONING_RE.subn("", text)
+    redactions += count
+
+    environment_lines = list(ENVIRONMENT_ASSIGNMENT_RE.finditer(text))
+    if len(environment_lines) >= 3:
+        return SanitizedText(
+            "[ENVIRONMENT DUMP OMITTED]", redactions + len(environment_lines)
+        )
+
+    text, count = SENSITIVE_HEADER_RE.subn(
+        lambda match: f"{match.group('header')}: [REDACTED]", text
+    )
+    redactions += count
+    text, count = RUN_SECRET_RE.subn(
+        lambda match: f"{match.group('key')}{match.group('separator')}[REDACTED]",
+        text,
+    )
+    redactions += count
+    text, count = BEARER_RE.subn("Bearer [REDACTED]", text)
+    redactions += count
+    text, count = BASE64_PAYLOAD_RE.subn("[BASE64 PAYLOAD OMITTED]", text)
+    redactions += count
+    text, count = CONTROL_CHAR_RE.subn("", text)
+    redactions += int(count > 0)
+
+    if len(text) > MAX_RUN_EVENT_CHARS:
+        marker = "[TRUNCATED]"
+        text = text[: MAX_RUN_EVENT_CHARS - len(marker)].rstrip() + marker
+        redactions += 1
+    return SanitizedText(text, redactions)
 
 
 def confined_path(

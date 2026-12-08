@@ -55,7 +55,7 @@ def test_evidence_add_list_and_version_snapshot(runner, work: Path) -> None:
     ).exists()
 
 
-def test_acceptance_adds_structured_approval(runner, work: Path) -> None:
+def test_agent_acceptance_adds_structured_review(runner, work: Path) -> None:
     invoke_ok(runner, ["init"])
     invoke_ok(
         runner,
@@ -67,7 +67,7 @@ def test_acceptance_adds_structured_approval(runner, work: Path) -> None:
             runner, ["memory", "evidence", "list", "memory-0001", "--json"]
         ).output
     )
-    assert data["evidence"][0]["kind"] == "user_approval"
+    assert data["evidence"][0]["kind"] == "review"
 
 
 def test_rendered_evidence_is_markdown_escaped(runner, work: Path) -> None:

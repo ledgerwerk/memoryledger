@@ -6,15 +6,18 @@ MemoryLedger is a repository-local truth-maintenance and recall layer for durabl
 
 The primary loop is capture, verify, task-scoped recall, and supersession. Handoffs are short-lived working state, not durable decisions. Canonical records remain human-readable Markdown with YAML front matter and Git-diffable changes. Verification and context reads do not mutate canonical state.
 
+
+Persistent experience extends this loop without turning transcripts into guidance. MemoryLedger ingests sanitized, normalized session events as immutable run evidence. The coding agent uses bounded evidence bundles to propose memory changes, and dream-created records remain candidates until reviewed. MemoryLedger controls evidence validation, provenance, lifecycle, and retrieval while remaining provider-neutral, with no model or provider SDK runtime.
+
 The former renderer-centric product is legacy compatibility. Existing storage, commands, aliases, and safety protections remain available, but `AGENTS.md` generation is an optional adapter, not the source of truth or the product's success measure.
 
 ## Roadmap
 
 1. Keep vNext records alongside existing storage, with review status distinct from truth validity and anchors for source-dependent claims.
-2. Verify freshness and relations, then retrieve bounded, explainable context for real maintenance tasks.
-3. Dogfood against MemoryLedger's own corpus. Detect obsolete `.memoryledger/` claims, supersede the renderer-centric contract, and archive derivable or instruction-only records.
-4. Keep a minimal safe `AGENTS.md` adapter and renderer-era commands for compatibility while measuring whether recall changes work for the better.
-5. Consider any renderer deprecation only after the vNext workflow proves useful. Do not remove compatibility behavior as part of this pivot.
+2. Store sanitized session history as immutable run and event evidence, separate from durable memory.
+3. Let the coding agent use bounded evidence bundles to propose consolidation candidates; explicit review is required before they become current guidance.
+4. Verify freshness and relations, then retrieve bounded, explainable context for real maintenance tasks.
+5. Dogfood against MemoryLedger's own corpus. Keep the optional `AGENTS.md` adapter and renderer-era compatibility behavior while measuring whether recall improves work.
 
 ## Success measures
 
@@ -42,4 +45,6 @@ Archive it as well if the only reliable usage remains `memoryledger export AGENT
 
 ## Explicit deferrals
 
-Do not add embeddings, a vector database, LLM extraction, preference-memory infrastructure, MCP or editor integrations, broad migration redesign, usage telemetry, or `last_accessed` writes before the recall thesis is proven. Keep renderer-era behavior and compatibility surfaces until that evidence exists.
+The earlier blanket deferral of LLM-assisted extraction is superseded narrowly: the coding agent may perform consolidation through bounded bundles and a structured proposal contract. MemoryLedger remains the deterministic evidence, validation, lifecycle, and retrieval system, with no model or provider SDK runtime.
+
+Continue to defer embeddings, vector databases, preference-memory infrastructure, MCP or editor integrations, broad migration redesign, usage telemetry, and `last_accessed` writes until dogfooding proves the recall thesis. Also defer hosted services, daemons or dreaming schedulers, automatic acceptance or destructive edits, and raw full-transcript retention. Keep renderer-era behavior and compatibility surfaces until the evidence supports changing them.

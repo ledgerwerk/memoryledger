@@ -4,7 +4,7 @@ from pathlib import Path
 
 from memoryledger.anchors import create_python_symbol_anchor
 from memoryledger.models import EvidenceRef, Memory, MemoryAnchor, MemoryRelations
-from memoryledger.retrieve import recall_memories
+from memoryledger.retrieve import recall_memories, select_recall_items
 
 
 def _memory(
@@ -18,12 +18,15 @@ def _memory(
     anchors: list[MemoryAnchor] | None = None,
     relations: MemoryRelations | None = None,
     evidence_refs: list[EvidenceRef] | None = None,
+    status: str = "accepted",
+    applies_when: list[str] | None = None,
+    invalidates_when: list[str] | None = None,
 ) -> Memory:
     return Memory(
         id=memory_id,
         kind=kind,
         title=title,
-        status="accepted",
+        status=status,
         priority=100,
         scope=scope,
         scope_path=scope_path,
@@ -35,6 +38,8 @@ def _memory(
         validity_status=validity_status,
         anchors=anchors or [],
         relations=relations or MemoryRelations(),
+        applies_when=applies_when or [],
+        invalidates_when=invalidates_when or [],
     )
 
 
@@ -214,3 +219,43 @@ def test_recall_scores_exact_python_symbol(tmp_path: Path) -> None:
     assert [item.memory.id for item in result] == ["memory-0001"]
     assert "+60 exact symbol match" in result[0].reasons
     assert unrelated == []
+
+
+def test_recall_renders_conditions_and_excludes_candidates_and_handoffs(
+    tmp_path: Path,
+) -> None:
+    active = _memory(
+        "memory-0001",
+        "Shared migration resolver",
+        applies_when=["schema-3 workspaces are supported"],
+        invalidates_when=["the shared resolver is removed"],
+    )
+    candidate = _memory(
+        "memory-0002",
+        "Shared migration resolver proposal",
+        status="candidate",
+    )
+    handoff = _memory(
+        "memory-0003",
+        "Shared migration resolver handoff",
+        kind="handoff",
+    )
+    contents = {
+        active.id: "Use one resolver for project paths.",
+        candidate.id: "Use this proposed resolver.",
+        handoff.id: "Continue the migration later.",
+    }
+
+    items = recall_memories(
+        tmp_path,
+        [handoff, candidate, active],
+        contents,
+        task="shared migration resolver",
+    )
+    selection = select_recall_items(items, contents, max_items=3, budget_chars=1000)
+
+    assert [item.memory.id for item in items] == ["memory-0001"]
+    assert "Applies when: schema-3 workspaces are supported" in selection.rendered_text
+    assert "Invalidated when: the shared resolver is removed" in selection.rendered_text
+    assert selection.used_chars == len(selection.rendered_text)
+    assert selection.used_chars <= 1000

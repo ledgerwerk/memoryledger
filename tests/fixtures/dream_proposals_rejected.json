@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "dream_id": "__DREAM_ID__",
+  "run_ids": ["__RUN_ID__"],
+  "proposals": [
+    {
+      "proposal_id": "fixture-valid-before-rejection",
+      "kind": "lesson",
+      "summary": "Use the shared project resolver",
+      "content": "When resolving project storage, use the shared resolver helper.",
+      "scope": "file",
+      "scope_path": "memoryledger/project.py",
+      "admission": [
+        "not_cheaply_derivable",
+        "future_use",
+        "changes_future_action"
+      ],
+      "applies_when": ["Selecting a project storage mount"],
+      "invalidates_when": ["The shared resolver contract changes"],
+      "evidence_events": ["__RUN_ID__#event-0001"],
+      "anchors": [{"kind": "path", "path": "memoryledger/project.py"}],
+      "relations": {}
+    },
+    {
+      "proposal_id": "fixture-missing-event",
+      "kind": "lesson",
+      "summary": "Verify the cited event before applying",
+      "content": "A proposal must cite an event stored in its selected run.",
+      "scope": "file",
+      "scope_path": "memoryledger/project.py",
+      "admission": [
+        "not_cheaply_derivable",
+        "future_use",
+        "changes_future_action"
+      ],
+      "applies_when": ["Reviewing a proposed memory"],
+      "invalidates_when": ["Proposal evidence validation changes"],
+      "evidence_events": ["__RUN_ID__#event-9999"],
+      "anchors": [{"kind": "path", "path": "memoryledger/project.py"}],
+      "relations": {}
+    }
+  ]
+}

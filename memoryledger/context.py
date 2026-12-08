@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .errors import MemoryledgerError
+from .handoff import Handoff
 from .models import Memory
 from .retrieve import RecallItem, recall_memories, select_recall_items
 from .verify import verify_memories
@@ -74,7 +75,7 @@ def _context_warnings(root: Path, memories: Sequence[Memory]) -> list[dict[str, 
     freshness: dict[str, tuple[str, str]] = {}
     current_ids: set[str] = set()
     for memory in memories:
-        if memory.status != "accepted":
+        if memory.status != "accepted" or memory.kind == "handoff":
             continue
         status, reason = _freshness(root, memory)
         freshness[memory.id] = (status, reason)
@@ -90,7 +91,7 @@ def _context_warnings(root: Path, memories: Sequence[Memory]) -> list[dict[str, 
 
     warnings: list[dict[str, str]] = []
     for memory in memories:
-        if memory.status != "accepted":
+        if memory.status != "accepted" or memory.kind == "handoff":
             continue
         status, reason = freshness.get(memory.id, (memory.validity_status, ""))
         replacement_id = superseded_by.get(memory.id)
@@ -140,6 +141,26 @@ def _warning_section(
     return "\n".join(lines), truncated
 
 
+def _handoff_section(handoff: Handoff, capacity: int) -> tuple[str, bool]:
+    header = "# Current task handoff"
+    task_line = f"Task: {handoff.task}"
+    body = handoff.body.strip()
+    prefix = f"{header}\n\n{task_line}"
+    full = f"{prefix}\n\n{body}" if body else prefix
+    if len(full) <= capacity:
+        return full, False
+    if capacity <= 0:
+        return "", True
+    if capacity < len(header):
+        return header[:capacity], True
+    if capacity <= len(prefix):
+        return prefix[:capacity], True
+    available = capacity - len(prefix) - 2
+    if not body or available <= 0:
+        return prefix, True
+    return f"{prefix}\n\n{body[:available]}", True
+
+
 def build_context(
     root: Path,
     memories: Sequence[Memory],
@@ -154,6 +175,7 @@ def build_context(
     max_items: int = 10,
     budget_chars: int = 2500,
     explain_score: bool = False,
+    handoff: Handoff | None = None,
 ) -> ContextResult:
     """Build a read-only, budgeted Markdown and structured context result."""
     if budget_chars < 0:
@@ -171,14 +193,24 @@ def build_context(
     )
     warnings = _context_warnings(root, memories)
 
+    handoff_text = ""
+    handoff_truncated = False
+    content_budget = budget_chars
+    if handoff is not None:
+        handoff_text, handoff_truncated = _handoff_section(
+            handoff, max(0, budget_chars - 2)
+        )
+        if handoff_text:
+            content_budget = max(0, budget_chars - len(handoff_text) - 2)
+
     heading = "# Relevant project memory"
-    include_heading = len(heading) <= budget_chars
+    include_heading = len(heading) <= content_budget
     prefix_cost = len(heading) + 2 if include_heading else 0
-    warning_capacity = max(0, budget_chars - prefix_cost)
+    warning_capacity = max(0, content_budget - prefix_cost)
     warning_text, warning_truncated = _warning_section(warnings, warning_capacity)
     remaining = max(
         0,
-        budget_chars - prefix_cost - len(warning_text) - (2 if warning_text else 0),
+        content_budget - prefix_cost - len(warning_text) - (2 if warning_text else 0),
     )
     selection = select_recall_items(
         ranked,
@@ -188,13 +220,15 @@ def build_context(
         explain_score=explain_score,
     )
 
-    parts = [heading] if include_heading else []
+    parts = [handoff_text] if handoff_text else []
+    if include_heading:
+        parts.append(heading)
     if selection.rendered_text:
         parts.append(selection.rendered_text)
     if warning_text:
         parts.append(warning_text)
     markdown = "\n\n".join(parts)
-    truncated = selection.truncated or warning_truncated
+    truncated = selection.truncated or warning_truncated or handoff_truncated
     if not include_heading and (ranked or warnings):
         truncated = True
     return ContextResult(

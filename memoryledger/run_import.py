@@ -1,21 +1,27 @@
 from __future__ import annotations
 
-import base64
-import json
-import re
 from dataclasses import dataclass
-from typing import cast
 
+from .adapters.run_html import (
+    MAX_ENTRY_CHARS,
+    MAX_HTML_BYTES,
+    MAX_PAYLOAD_BYTES,
+    SESSION_RE,
+    StructuredHTMLSessionAdapter,
+)
+from .adapters.sessions import SESSION_V1_SCHEMA
 from .errors import MemoryledgerError
 
-MAX_HTML_BYTES = 2_000_000
-MAX_PAYLOAD_BYTES = 1_000_000
-MAX_ENTRY_CHARS = 4000
+__all__ = [
+    "MAX_ENTRY_CHARS",
+    "MAX_HTML_BYTES",
+    "MAX_PAYLOAD_BYTES",
+    "SESSION_RE",
+    "RunProposal",
+    "decode_session",
+]
+
 MAX_EXCERPT_CHARS = 1200
-SESSION_RE = re.compile(
-    r'<script[^>]+id=["\']session-data["\'][^>]*>([^<]+)</script>',
-    re.IGNORECASE,
-)
 ALLOWED_TYPES = {"user_message", "memory_correction", "command_outcome"}
 USER_PATTERNS = (
     "remember this",
@@ -126,124 +132,46 @@ def _classify(entry_type: str, text: str) -> RunProposal | None:
 
 
 def decode_session(html: str) -> list[RunProposal] | None:
-    """Decode supported run-session content into safe candidate proposals."""
-    if len(html.encode()) > MAX_HTML_BYTES:
+    """Compatibility facade returning candidate proposals from structured run HTML."""
+    payload = html.encode()
+    if len(payload) > MAX_HTML_BYTES:
         raise MemoryledgerError("RUN_TOO_LARGE", "run HTML exceeds size limit")
-    match = SESSION_RE.search(html)
-    if not match:
+    adapter = StructuredHTMLSessionAdapter()
+    if not adapter.detect(payload):
         return None
     try:
-        decoded = base64.b64decode(match.group(1).strip(), validate=True)
-        if len(decoded) > MAX_PAYLOAD_BYTES:
-            raise MemoryledgerError(
-                "RUN_TOO_LARGE", "session payload exceeds size limit"
-            )
-        data = json.loads(decoded)
-    except MemoryledgerError:
+        decoded = adapter.decode(payload)
+    except MemoryledgerError as exc:
+        if exc.code == "INVALID_SESSION_PAYLOAD":
+            raise MemoryledgerError("INVALID_RUN_PAYLOAD", exc.message) from exc
         raise
-    except (ValueError, json.JSONDecodeError) as exc:
-        raise MemoryledgerError("INVALID_RUN_PAYLOAD", "invalid session-data") from exc
-    if not isinstance(data, dict):
-        raise MemoryledgerError("UNSUPPORTED_RUN_SCHEMA", "unsupported session schema")
-    if data.get("schema") == "memoryledger.session.v1":
-        return _decode_memoryledger_session(data)
-    if data.get("header", {}).get("type") == "session" and isinstance(
-        data.get("entries"), list
-    ):
-        return _decode_real_session_export(data)
-    raise MemoryledgerError("UNSUPPORTED_RUN_SCHEMA", "unsupported session schema")
 
-
-def _decode_memoryledger_session(data: dict) -> list[RunProposal]:
-    entries = data.get("entries")
-    if not isinstance(entries, list):
-        raise MemoryledgerError("INVALID_RUN_PAYLOAD", "entries must be a list")
+    session_id = (
+        "" if decoded.source_format == SESSION_V1_SCHEMA else decoded.source_session_id
+    )
     proposals: list[RunProposal] = []
-    for raw in entries:
-        if not isinstance(raw, dict) or raw.get("type") not in ALLOWED_TYPES:
+    for event in decoded.events:
+        if not event.text.strip() or len(event.text.strip()) > MAX_ENTRY_CHARS:
             continue
-        entry_id = str(raw.get("id", ""))
-        text = str(raw.get("text", "")).strip()
-        if not entry_id or not text or len(text) > MAX_ENTRY_CHARS:
+        entry_type = decoded.source_types.get(event.id, event.kind)
+        if (
+            decoded.source_format == SESSION_V1_SCHEMA
+            and entry_type not in ALLOWED_TYPES
+        ):
             continue
-        proposal = _classify(str(raw["type"]), text)
+        proposal = _classify(entry_type, event.text)
         if proposal is None:
             continue
         proposals.append(
             RunProposal(
-                entry_id,
-                proposal.entry_type,
-                proposal.text,
-                proposal.kind,
-                proposal.title,
-                proposal.render_target,
-                str(raw.get("timestamp", "")),
+                entry_id=event.source_event_id,
+                entry_type=proposal.entry_type,
+                text=proposal.text,
+                kind=proposal.kind,
+                title=proposal.title,
+                render_target=proposal.render_target,
+                timestamp=event.timestamp,
+                session_id=session_id,
             )
         )
     return proposals
-
-
-def _decode_real_session_export(data: dict) -> list[RunProposal]:
-    session_id = str(data.get("header", {}).get("id", ""))
-    proposals: list[RunProposal] = []
-    for raw in data.get("entries", []):
-        if not isinstance(raw, dict) or raw.get("type") != "message":
-            continue
-        entry_id = str(raw.get("id", ""))
-        if not entry_id:
-            continue
-        msg = cast(
-            dict, raw.get("message") if isinstance(raw.get("message"), dict) else {}
-        )
-        role = str(msg.get("role", ""))
-        text = _visible_text_from_message(msg)
-        if not text or len(text) > MAX_ENTRY_CHARS:
-            continue
-        entry_type = _entry_type_for_role(role, msg)
-        if entry_type is None:
-            continue
-        proposal = _classify(entry_type, text)
-        if proposal is None:
-            continue
-        proposals.append(
-            RunProposal(
-                entry_id,
-                proposal.entry_type,
-                proposal.text,
-                proposal.kind,
-                proposal.title,
-                proposal.render_target,
-                str(raw.get("timestamp", "")),
-                session_id,
-            )
-        )
-    return proposals
-
-
-def _entry_type_for_role(role: str, msg: dict) -> str | None:
-    normalized = role.lower()
-    if normalized == "user":
-        return "user_message"
-    if normalized == "assistant":
-        return "assistant_summary"
-    if normalized in {"toolresult", "tool_result", "tool"}:
-        return "command_outcome"
-    return None
-
-
-def _visible_text_from_message(msg: dict) -> str:
-    parts: list[str] = []
-    for item in msg.get("content") or []:
-        if not isinstance(item, dict):
-            continue
-        if item.get("type") == "text":
-            parts.append(str(item.get("text") or ""))
-    if msg.get("role", "").lower() in {"toolresult", "tool_result", "tool"} and msg.get(
-        "toolName"
-    ):
-        prefix = f"tool {msg.get('toolName')}"
-        if msg.get("isError"):
-            prefix += " error"
-        if parts:
-            parts[0] = prefix + ": " + parts[0]
-    return "\n".join(parts).strip()

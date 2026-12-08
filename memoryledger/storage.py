@@ -19,10 +19,13 @@ from .errors import MemoryledgerError
 from .guardrails import confined_path, validate_memory, validate_scope_path
 from .models import (
     GENERATED_MARKER,
+    MANUAL_VALIDITY_STATUSES,
+    REVIEWERS,
     Config,
     EvidenceRef,
     Memory,
     MemoryAnchor,
+    MemoryRelations,
     RenderConfig,
     TemplatePolicy,
 )
@@ -427,6 +430,9 @@ class Store:
         review_status: str = "candidate",
         validity_status: str = "active",
         anchors: list[MemoryAnchor] | None = None,
+        relations: MemoryRelations | None = None,
+        applies_when: list[str] | None = None,
+        invalidates_when: list[str] | None = None,
     ) -> Memory:
         self.ensure_initialized()
         version = self.ledger_version() + 1
@@ -446,6 +452,9 @@ class Store:
             review_status=review_status,
             validity_status=validity_status,
             anchors=anchors,
+            relations=relations,
+            applies_when=applies_when,
+            invalidates_when=invalidates_when,
             version=version,
         )
         self.set_ledger_version(version)
@@ -471,6 +480,9 @@ class Store:
         review_status: str = "candidate",
         validity_status: str = "active",
         anchors: list[MemoryAnchor] | None = None,
+        relations: MemoryRelations | None = None,
+        applies_when: list[str] | None = None,
+        invalidates_when: list[str] | None = None,
         version: int | None = None,
     ) -> Memory:
         current = version if version is not None else max(1, self.ledger_version())
@@ -493,6 +505,9 @@ class Store:
             evidence_refs or [],
             validity_status=validity_status,
             anchors=anchors or [],
+            relations=relations or MemoryRelations(),
+            applies_when=applies_when or [],
+            invalidates_when=invalidates_when or [],
         )
         validate_scope_path(self.config.root, scope_path)
         validate_memory(memory, content, evidence, self.config.root)
@@ -508,17 +523,20 @@ class Store:
         if legacy.exists() and legacy.is_dir():
             shutil.rmtree(legacy)
 
-    def update_status(self, memory_id: str, status: str, reason: str) -> Memory:
+    def update_status(
+        self, memory_id: str, status: str, reason: str, reviewer: str = "agent"
+    ) -> Memory:
         self.ensure_initialized()
         old = self.get(memory_id)
         version = self.bump_ledger_version()
         refs = old.evidence_refs
-        if status == "accepted":
+        if status in {"accepted", "rejected", "archived"}:
+            evidence_kind = "user_approval" if reviewer == "user" else "review"
             refs = [
                 *refs,
                 EvidenceRef(
-                    kind="user_approval",
-                    title="Review approval",
+                    kind=evidence_kind,
+                    title=f"{reviewer.title()} review",
                     uri=f"memory:{memory_id}#review-v{version}",
                     excerpt=reason,
                 ),
@@ -529,6 +547,49 @@ class Store:
             self.read_content(memory_id),
             self.read_evidence(memory_id) + f"\nReview reason: {reason}\n",
             reason,
+        )
+        return new
+
+    def update_validity(
+        self,
+        memory_id: str,
+        status: str,
+        reason: str,
+        reviewer: str = "agent",
+    ) -> Memory:
+        if status not in MANUAL_VALIDITY_STATUSES:
+            raise MemoryledgerError(
+                "INVALID_VALIDITY_STATUS", f"Invalid validity status: {status}"
+            )
+        if reviewer not in REVIEWERS:
+            raise MemoryledgerError("INVALID_REVIEWER", f"Invalid reviewer: {reviewer}")
+        if not reason.strip():
+            raise MemoryledgerError(
+                "MISSING_REASON", "validity transition requires a reason"
+            )
+        self.ensure_initialized()
+        old = self.get(memory_id)
+        version = self.bump_ledger_version()
+        evidence_kind = "user_approval" if reviewer == "user" else "review"
+        new = replace(
+            old,
+            validity_status=status,
+            modified_version=version,
+            evidence_refs=[
+                *old.evidence_refs,
+                EvidenceRef(
+                    kind=evidence_kind,
+                    title=f"{reviewer.title()} validity review",
+                    uri=f"memory:{memory_id}#validity-v{version}",
+                    excerpt=reason.strip(),
+                ),
+            ],
+        )
+        self.write(
+            new,
+            self.read_content(memory_id),
+            self.read_evidence(memory_id) + f"\nValidity reason: {reason.strip()}\n",
+            reason.strip(),
         )
         return new
 

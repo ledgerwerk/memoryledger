@@ -26,6 +26,8 @@ def test_vnext_metadata_round_trips_through_canonical_markdown(
         created_version=1,
         modified_version=1,
         validity_status="needs_review",
+        applies_when=["schema-3 workspace resolution is in use"],
+        invalidates_when=["the workspace resolver is replaced"],
         anchors=[
             MemoryAnchor(
                 kind="python_symbol",
@@ -48,3 +50,5 @@ def test_vnext_metadata_round_trips_through_canonical_markdown(
     memory_file = work / ".ledger/memoryledger/data/memories/memory-0001.md"
     assert "validity_status: needs_review" in memory_file.read_text()
     assert "relations:" in memory_file.read_text()
+    assert "applies_when:" in memory_file.read_text()
+    assert "invalidates_when:" in memory_file.read_text()

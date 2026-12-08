@@ -3,6 +3,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from memoryledger.adapters.sessions import SESSION_V1_SCHEMA
+from memoryledger.cli import app
+from memoryledger.command_catalog import CATALOG
+from memoryledger.consolidation import DREAM_ID_FORMAT
 from memoryledger.storage import default_config_text
 
 
@@ -211,3 +215,111 @@ def test_adoption_preview_and_migration_plan(runner, work: Path, monkeypatch) ->
     )
     assert migration.exit_code == 0, migration.output
     assert (legacy / "plan.toml").exists()
+
+
+def test_readme_experience_workflow_commands(runner, work: Path) -> None:
+    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(
+        encoding="utf-8"
+    )
+    catalog_paths = {entry.path for entry in CATALOG.entries}
+    commands = (
+        "ingest",
+        "run list",
+        "run verify",
+        "dream prepare",
+        "dream apply",
+        "review list",
+    )
+    for command in commands:
+        assert command in catalog_paths
+        assert f"memoryledger {command}" in readme
+
+    assert runner.invoke(app, ["init"]).exit_code == 0
+    session_file = work / "session.json"
+    session_file.write_text(
+        json.dumps(
+            {
+                "schema": SESSION_V1_SCHEMA,
+                "session": {"id": "readme-fixture", "source": "fixture-harness"},
+                "entries": [
+                    {
+                        "id": "event-source-01",
+                        "type": "user_message",
+                        "timestamp": "2026-12-08T12:00:00Z",
+                        "text": "Use the shared storage resolver.",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    ingested = runner.invoke(app, ["ingest", "--file", str(session_file), "--json"])
+    assert ingested.exit_code == 0, ingested.output
+    run_id = json.loads(ingested.output)["result"]["run_id"]
+
+    listing = runner.invoke(app, ["run", "list", "--json"])
+    assert listing.exit_code == 0, listing.output
+    assert json.loads(listing.output)["result"]["runs"][0]["id"] == run_id
+    verified = runner.invoke(app, ["run", "verify", run_id, "--json"])
+    assert verified.exit_code == 0, verified.output
+    assert json.loads(verified.output)["result"]["ok"] is True
+
+    source = work / "memoryledger" / "storage.py"
+    source.parent.mkdir()
+    source.write_text("def resolve_storage():\n    return None\n", encoding="utf-8")
+    prepared = runner.invoke(
+        app,
+        [
+            "dream",
+            "prepare",
+            "--run",
+            run_id,
+            "--task",
+            "Preserve the storage migration invariant",
+            "--path",
+            "memoryledger/storage.py",
+            "--json",
+        ],
+    )
+    assert prepared.exit_code == 0, prepared.output
+
+    proposals_file = work / "proposals.json"
+    proposals_file.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "dream_id": DREAM_ID_FORMAT.new(),
+                "run_ids": [run_id],
+                "proposals": [
+                    {
+                        "proposal_id": "readme-proposal",
+                        "kind": "lesson",
+                        "summary": "Use the shared storage resolver",
+                        "content": "Load project storage using the shared resolver.",
+                        "scope": "file",
+                        "scope_path": "memoryledger/storage.py",
+                        "admission": [
+                            "not_cheaply_derivable",
+                            "future_use",
+                            "changes_future_action",
+                        ],
+                        "applies_when": ["Loading project storage paths"],
+                        "invalidates_when": ["The shared resolver is removed"],
+                        "evidence_events": [f"{run_id}#event-0001"],
+                        "anchors": [
+                            {"kind": "path", "path": "memoryledger/storage.py"}
+                        ],
+                        "relations": {},
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    applied = runner.invoke(
+        app, ["dream", "apply", "--file", str(proposals_file), "--json"]
+    )
+    assert applied.exit_code == 0, applied.output
+    assert json.loads(applied.output)["result"]["outcomes"][0]["action"] == "created"
+    reviewed = runner.invoke(app, ["review", "list"])
+    assert reviewed.exit_code == 0, reviewed.output

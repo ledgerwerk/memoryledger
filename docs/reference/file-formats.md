@@ -7,6 +7,105 @@ The storage serializer writes durable metadata such as `id`, `kind`, `title`,
 `status`, `priority`, scope, render target, source, version numbers, tags,
 origin, section, and evidence references.
 
+## Session interchange
+
+`memoryledger.session.v1` is the provider-neutral JSON input accepted by `memoryledger ingest`. It contains session metadata and visible entries. Ingestion sanitizes text, excludes hidden or reasoning entries, assigns deterministic event IDs, and stores run evidence without creating memories.
+
+```json
+{
+  "schema": "memoryledger.session.v1",
+  "session": {
+    "id": "fixture-session-01",
+    "source": "fixture-harness",
+    "started_at": "2026-12-08T11:59:00Z",
+    "ended_at": "2026-12-08T12:00:00Z"
+  },
+  "entries": [
+    {
+      "id": "source-event-01",
+      "type": "user_message",
+      "timestamp": "2026-12-08T11:59:30Z",
+      "text": "Use the shared storage resolver."
+    }
+  ]
+}
+```
+
+## Run manifests and event rows
+
+Runs are stored below the configured data mount at `runs/<run-id>/`. The UUIDv7
+`run-id` names `run.yaml` and `events.jsonl`:
+
+```text
+<storage_dir>/runs/<run-id>/run.yaml
+<storage_dir>/runs/<run-id>/events.jsonl
+```
+
+A `run.yaml` manifest has this shape; values below are fabricated:
+
+```yaml
+id: <run-id>
+schema_version: 1
+source: fixture-harness
+source_session_id: fixture-session-01
+imported_at: "2026-12-08T12:00:00Z"
+source_digest: sha256:<source-hash>
+event_count: 1
+redaction_count: 0
+visibility: visible
+started_at: "2026-12-08T11:59:00Z"
+ended_at: "2026-12-08T12:00:00Z"
+git_head: ""
+branch: ""
+task: ""
+adapter: memoryledger-session-v1
+```
+
+The manifest records the source digest, adapter, visibility, import time, event
+count, redaction count, and optional session and task metadata. Event rows are
+ordered JSON objects with deterministic IDs such as `event-0001`:
+
+```json
+{"id":"event-0001","kind":"user_message","source_event_id":"source-event-01","timestamp":"2026-12-08T11:59:30Z","role":"user","text":"Use the shared storage resolver.","tool":"","outcome":"","paths":[],"content_hash":"sha256:<event-hash>"}
+```
+
+The event hash covers the canonical event fields other than `content_hash`.
+The `run verify` command checks the manifest, event count and ordering, and each
+stored content hash. It is a read-only integrity check, not a judgment about
+whether a memory claim is true.
+
+## Dream proposal batches and receipts
+
+A dream proposal batch is JSON with `schema_version`, `dream_id`, selected
+`run_ids`, and `proposals`. Each proposal cites one or more stored events using
+`<run-id>#<event-id>`. Apply derives its evidence hashes from storage and
+prevalidates the complete batch before writing candidate memories.
+
+The idempotent receipt is stored at
+`<storage_dir>/dreams/<dream-id>.yaml`. It records the selected runs, proposal
+count, created memory IDs, ignored proposals, schema versions, and canonical
+proposal hashes:
+
+```yaml
+schema_version: 1
+id: <dream-id>
+created_at: "2026-12-08T12:01:00Z"
+run_ids:
+  - <run-id>
+proposal_count: 1
+applied:
+  proposal-001: memory-0021
+ignored: []
+bundle_schema_version: 1
+proposal_schema_version: 1
+proposal_hashes:
+  proposal-001: sha256:<proposal-hash>
+```
+
+Retries with the same proposal content reuse the receipt and candidate IDs.
+Changed content for an existing origin is a conflict, not an update to accepted
+memory.
+
 ## Storage metadata and bindings
 
 `storage.yaml` records the storage metadata for the data mount. Binding markers

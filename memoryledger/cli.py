@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
+import sys
 from pathlib import Path
 from typing import Any, cast
 
@@ -24,22 +26,31 @@ from .cli_common import (
     translate_error,
 )
 from .command_results import NextActionResult
+from .consolidation import (
+    DEFAULT_DREAM_BUDGET_CHARS,
+    MAX_DREAM_PROPOSAL_BYTES,
+    apply_dream_proposals,
+    prepare_dream_bundle,
+)
 from .context import build_context
 from .errors import MemoryledgerError
 from .evidence_scan import apply as apply_scan
 from .evidence_scan import scan as scan_evidence
+from .experience import ExperienceStore
 from .guardrails import validate_generated_text, validate_memory, validate_scope_path
-from .handoff import close_handoff, create_handoff, show_handoff
+from .handoff import Handoff, close_handoff, create_handoff, show_handoff
+from .ingest import MAX_INGEST_BYTES, IngestResult
+from .ingest import ingest_payload as ingest_session_payload
 from .intake import import_run_html as intake_run_html
 from .intake import import_text as intake_text
 from .migration import apply_plan, build_plan, cleanup_legacy, recover_plan, write_plan
 from .models import (
+    DURABLE_KINDS,
     EVIDENCE_KINDS,
     KINDS,
     RENDER_TARGETS,
     SCOPES,
     STATUSES,
-    VNEXT_KINDS,
     EvidenceRef,
 )
 from .project import (
@@ -75,6 +86,10 @@ evidence_app = typer.Typer(
 )
 review_app = typer.Typer(no_args_is_help=True, help="Review candidate memory records.")
 import_app = typer.Typer(no_args_is_help=True, help="Import memory candidates.")
+run_app = typer.Typer(no_args_is_help=True, help="Inspect stored session runs.")
+dream_app = typer.Typer(
+    no_args_is_help=True, help="Prepare and apply memory consolidation bundles."
+)
 handoff_app = typer.Typer(
     no_args_is_help=True, help="Manage short-lived task handoffs."
 )
@@ -101,6 +116,8 @@ app.add_typer(memory_app, name="memory")
 memory_app.add_typer(evidence_app, name="evidence")
 app.add_typer(review_app, name="review")
 app.add_typer(import_app, name="import")
+app.add_typer(run_app, name="run")
+app.add_typer(dream_app, name="dream")
 app.add_typer(handoff_app, name="handoff")
 app.add_typer(agents_app, name="agents")
 app.add_typer(templates_app, name="templates", hidden=True)  # deprecated alias
@@ -136,6 +153,41 @@ def _load_from_root(root: Path | None = None) -> tuple[Any, Any]:
     workspace = resolve_workspace(root)
     config = workspace_as_compat_config(workspace)
     return config, Store(config)
+
+
+def _read_ingest_file(path: Path) -> bytes:
+    if path.stat().st_size > MAX_INGEST_BYTES:
+        raise MemoryledgerError("RUN_TOO_LARGE", "session input exceeds size limit")
+    return path.read_bytes()
+
+
+def _ingest_current_run(
+    root: Path,
+    *,
+    format_override: str | None = None,
+    source: str | None = None,
+) -> IngestResult:
+    current_file = os.environ.get("MEMORYLEDGER_CURRENT_RUN_FILE")
+    if not current_file:
+        raise MemoryledgerError(
+            "CURRENT_RUN_UNAVAILABLE",
+            "set MEMORYLEDGER_CURRENT_RUN_FILE to enable current-run ingestion",
+        )
+
+    _config, memory_store = _load_from_root(root)
+    if not memory_store.config.allow_current_run:
+        raise MemoryledgerError(
+            "CURRENT_RUN_DISABLED", "current-run ingestion is disabled by configuration"
+        )
+
+    payload = _read_ingest_file(Path(current_file))
+    selected_format = (
+        os.environ.get("MEMORYLEDGER_CURRENT_RUN_FORMAT") or format_override or "auto"
+    )
+    experience_store = ExperienceStore(memory_store.config.storage_dir)
+    return ingest_session_payload(
+        experience_store, payload, format=selected_format, source=source
+    )
 
 
 def _load() -> tuple[Any, Any]:
@@ -310,7 +362,7 @@ def remember(
     """Capture a scoped memory with explicit provenance and admission evidence."""
     state = state_with_local_json(get_state(ctx), json_output)
     try:
-        kind = _validate_choice("kind", kind, VNEXT_KINDS)
+        kind = _validate_choice("kind", kind, DURABLE_KINDS)
         scope = _validate_choice("scope", scope, SCOPES)
         if source not in {"user", "agent", "external"}:
             raise MemoryledgerError(
@@ -431,12 +483,25 @@ def context(
     max_items: int = typer.Option(10, "--max-items"),
     budget_chars: int = typer.Option(2500, "--budget-chars"),
     explain_score: bool = typer.Option(False, "--explain-score"),
+    include_handoff: bool = typer.Option(
+        False, "--include-handoff", help="Include the active task handoff."
+    ),
     json_output: bool = typer.Option(False, "--json", hidden=True),
 ) -> None:
     """Build a bounded task context with stale claims separated as warnings."""
     state = state_with_local_json(get_state(ctx), json_output)
     try:
-        _config, store = _load_from_root(state.root)
+        config, store = _load_from_root(state.root)
+        handoff: Handoff | None = None
+        if include_handoff:
+            try:
+                current_handoff = show_handoff(config)
+            except MemoryledgerError as exc:
+                if exc.code != "NOT_FOUND":
+                    raise
+            else:
+                if current_handoff.status == "active":
+                    handoff = current_handoff
         memories = store.all_memories()
         contents = {memory.id: store.read_content(memory.id) for memory in memories}
         evidence_texts = {
@@ -455,6 +520,7 @@ def context(
             max_items=max_items,
             budget_chars=budget_chars,
             explain_score=explain_score,
+            handoff=handoff,
         )
         emit_success(
             state,
@@ -536,6 +602,250 @@ def recall(
             result=result,
             human_output=selection.rendered_text or "No relevant memories found.",
         )
+    except Exception as exc:
+        _handle_error(exc, state)
+
+
+@app.command("ingest")
+def ingest(
+    ctx: typer.Context,
+    file: Path | None = typer.Option(None, "--file"),
+    stdin: bool = typer.Option(False, "--stdin"),
+    current: bool = typer.Option(False, "--current"),
+    format: str | None = typer.Option(None, "--format"),
+    source: str | None = typer.Option(None, "--source"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Store a sanitized session as immutable run evidence."""
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        if file is None and not stdin and not current:
+            raise MemoryledgerError(
+                "MISSING_INPUT", "provide --file, --stdin, or --current"
+            )
+        if sum((file is not None, stdin, current)) > 1:
+            raise MemoryledgerError(
+                "INVALID_INPUT", "choose exactly one of --file, --stdin, or --current"
+            )
+
+        if current:
+            result = _ingest_current_run(
+                state.root, format_override=format, source=source
+            )
+        else:
+            if stdin:
+                payload = sys.stdin.read(MAX_INGEST_BYTES + 1).encode()
+            else:
+                assert file is not None
+                payload = _read_ingest_file(file)
+            _config, memory_store = _load_from_root(state.root)
+            experience_store = ExperienceStore(memory_store.config.storage_dir)
+            result = ingest_session_payload(
+                experience_store,
+                payload,
+                format=format or "auto",
+                source=source,
+            )
+        receipt = result.to_dict()
+        emit_success(
+            state,
+            "ingest",
+            result=receipt,
+            human_output=f"{result.run.id}: {'duplicate' if result.duplicate else 'ingested'}",
+            events=(
+                {
+                    "type": "run.ingested",
+                    "run_id": result.run.id,
+                    "duplicate": result.duplicate,
+                },
+            ),
+        )
+    except Exception as exc:
+        _handle_error(exc, state)
+
+
+@dream_app.command("prepare")
+def dream_prepare(
+    ctx: typer.Context,
+    run_ids: list[str] = typer.Option([], "--run"),
+    latest: int | None = typer.Option(None, "--latest"),
+    task: str = typer.Option("", "--task"),
+    paths: list[str] = typer.Option([], "--path"),
+    budget_chars: int = typer.Option(DEFAULT_DREAM_BUDGET_CHARS, "--budget-chars"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Prepare a bounded, read-only bundle for agent-driven memory consolidation."""
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        _config, memory_store = _load_from_root(state.root)
+        bundle = prepare_dream_bundle(
+            state.root,
+            ExperienceStore(memory_store.config.storage_dir),
+            memory_store,
+            run_ids=run_ids,
+            latest=latest,
+            task=task,
+            paths=paths,
+            budget_chars=budget_chars,
+        )
+        data = bundle.to_dict()
+        human_output = (
+            f"Prepared {len(bundle.run_ids)} runs, {len(bundle.events)} events, "
+            f"and {len(bundle.relevant_memories)} memories "
+            f"({bundle.used_chars}/{bundle.budget_chars} characters)."
+        )
+        emit_success(state, "dream prepare", result=data, human_output=human_output)
+    except Exception as exc:
+        _handle_error(exc, state)
+
+
+@dream_app.command("apply")
+def dream_apply(
+    ctx: typer.Context,
+    proposal_file: Path | None = typer.Option(None, "--file"),
+    stdin: bool = typer.Option(False, "--stdin"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Validate and apply a dream proposal batch as candidate memories."""
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        if sum((proposal_file is not None, stdin)) != 1:
+            raise MemoryledgerError(
+                "INPUT_REQUIRED", "Provide exactly one of --file or --stdin"
+            )
+        if proposal_file is None:
+            proposal_text = sys.stdin.read(MAX_DREAM_PROPOSAL_BYTES + 1)
+            proposal_bytes = proposal_text.encode("utf-8")
+        else:
+            with proposal_file.open("rb") as handle:
+                proposal_bytes = handle.read(MAX_DREAM_PROPOSAL_BYTES + 1)
+        if len(proposal_bytes) > MAX_DREAM_PROPOSAL_BYTES:
+            raise MemoryledgerError(
+                "DREAM_PROPOSAL_TOO_LARGE",
+                f"proposal input exceeds {MAX_DREAM_PROPOSAL_BYTES} bytes",
+            )
+        try:
+            payload = json.loads(proposal_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise MemoryledgerError(
+                "INVALID_DREAM_PROPOSALS", "proposal input must be valid UTF-8 JSON"
+            ) from exc
+
+        _config, memory_store = _load_from_root(state.root)
+        result = apply_dream_proposals(
+            payload,
+            state.root,
+            ExperienceStore(memory_store.config.storage_dir),
+            memory_store,
+        )
+        data = result.to_dict()
+        created = sum(outcome["action"] == "created" for outcome in result.outcomes)
+        reused = len(result.outcomes) - created
+        emit_success(
+            state,
+            "dream apply",
+            result=data,
+            human_output=(
+                f"Created {created} candidate memories and reused {reused} "
+                f"for dream {result.receipt.id}."
+            ),
+        )
+    except Exception as exc:
+        _handle_error(exc, state)
+
+
+@run_app.command("list")
+def run_list(
+    ctx: typer.Context,
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """List persisted session runs in stable ID order."""
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        _config, memory_store = _load_from_root(state.root)
+        runs = ExperienceStore(memory_store.config.storage_dir).list_runs()
+        result = {"count": len(runs), "runs": [run.to_dict() for run in runs]}
+        human_output = (
+            "\n".join(f"{run.id} {run.source} events={run.event_count}" for run in runs)
+            or "No runs found."
+        )
+        emit_success(state, "run list", result=result, human_output=human_output)
+    except Exception as exc:
+        _handle_error(exc, state)
+
+
+@run_app.command("show")
+def run_show(
+    ctx: typer.Context,
+    run_id: str = typer.Argument(...),
+    event_id: str | None = typer.Option(None, "--event"),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Show a run or the exact event cited by a run evidence reference."""
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        _config, memory_store = _load_from_root(state.root)
+        run, events = ExperienceStore(memory_store.config.storage_dir).read_run(run_id)
+        if event_id is None:
+            result = {
+                "run": run.to_dict(),
+                "events": [event.to_dict() for event in events],
+            }
+            human_lines = [
+                f"{run.id} {run.source} events={run.event_count} imported_at={run.imported_at}"
+            ]
+            for event in events:
+                human_lines.append(
+                    f"{event.id} {event.kind} {event.role} {event.timestamp}"
+                )
+                if event.text:
+                    human_lines.append(event.text)
+        else:
+            selected_event = next(
+                (event for event in events if event.id == event_id), None
+            )
+            if selected_event is None:
+                raise MemoryledgerError(
+                    "RUN_EVENT_NOT_FOUND",
+                    f"Event {event_id} was not found in run {run_id}",
+                )
+            result = {"run": run.to_dict(), "event": selected_event.to_dict()}
+            human_lines = [
+                f"{run.id} {run.source} events={run.event_count}",
+                f"{selected_event.id} {selected_event.kind} {selected_event.role} {selected_event.timestamp}",
+            ]
+            if selected_event.text:
+                human_lines.append(selected_event.text)
+        emit_success(
+            state,
+            "run show",
+            result=result,
+            human_output="\n".join(human_lines),
+        )
+    except Exception as exc:
+        _handle_error(exc, state)
+
+
+@run_app.command("verify")
+def run_verify(
+    ctx: typer.Context,
+    run_id: str = typer.Argument(...),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """Verify stored run and event integrity without changing memories."""
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        _config, memory_store = _load_from_root(state.root)
+        result = ExperienceStore(memory_store.config.storage_dir).verify_run(run_id)
+        ok = result["ok"] is True
+        emit_success(
+            state,
+            "run verify",
+            result=result,
+            human_output=f"{run_id}: {'ok' if ok else 'issues found'}",
+        )
+        if not ok:
+            raise typer.Exit(1)
     except Exception as exc:
         _handle_error(exc, state)
 
@@ -945,11 +1255,14 @@ def memory_show(
 
 @memory_app.command("status", hidden=True)
 def memory_status(
-    memory_id: str, status: str, reason: str = typer.Option(..., "--reason")
+    memory_id: str,
+    status: str,
+    reason: str = typer.Option(..., "--reason"),
+    reviewer: str = typer.Option("agent", "--reviewer"),
 ) -> None:
     try:
         _config, store = _load()
-        memory = transition(store, memory_id, status, reason)
+        memory = transition(store, memory_id, status, reason, reviewer)
         typer.echo(f"{memory.id} {memory.status}")
     except Exception as exc:
         _handle_error(exc)
@@ -1113,7 +1426,9 @@ def review_list(json_output: bool = typer.Option(False, "--json")) -> None:
     return memory_list(status="candidate", json_output=json_output)
 
 
-def _review_bulk(status: str, reason: str, state: CommonCLIState) -> list[str]:
+def _review_bulk(
+    status: str, reason: str, reviewer: str, state: CommonCLIState
+) -> list[str]:
     if not reason.strip():
         raise MemoryledgerError("MISSING_REASON", "bulk review requires --reason")
     _config, store = _load_from_root(state.root)
@@ -1121,7 +1436,7 @@ def _review_bulk(status: str, reason: str, state: CommonCLIState) -> list[str]:
     for memory in store.all_memories():
         if memory.status != "candidate":
             continue
-        transition(store, memory.id, status, reason)
+        transition(store, memory.id, status, reason, reviewer)
         changed.append(memory.id)
     return changed
 
@@ -1132,13 +1447,14 @@ def review_accept(
     memory_id: str | None = typer.Argument(None),
     all_candidates: bool = typer.Option(False, "--all"),
     reason: str = typer.Option(..., "--reason"),
+    reviewer: str = typer.Option("agent", "--reviewer"),
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
     """Accept one candidate or all candidates with a reason."""
     state = state_with_local_json(get_state(ctx), json_output)
     try:
         if all_candidates:
-            changed = _review_bulk("accepted", reason, state)
+            changed = _review_bulk("accepted", reason, reviewer, state)
             emit_success(
                 state,
                 "review accept",
@@ -1151,7 +1467,7 @@ def review_accept(
                 "MISSING_MEMORY_ID", "memory id is required unless --all is used"
             )
         _config, store = _load_from_root(state.root)
-        memory = transition(store, memory_id, "accepted", reason)
+        memory = transition(store, memory_id, "accepted", reason, reviewer)
         emit_success(
             state,
             "review accept",
@@ -1172,13 +1488,14 @@ def review_reject(
     memory_id: str | None = typer.Argument(None),
     all_candidates: bool = typer.Option(False, "--all"),
     reason: str = typer.Option(..., "--reason"),
+    reviewer: str = typer.Option("agent", "--reviewer"),
     json_output: bool = typer.Option(False, "--json"),
 ) -> None:
     """Reject one candidate or all candidates with a reason."""
     state = state_with_local_json(get_state(ctx), json_output)
     try:
         if all_candidates:
-            changed = _review_bulk("rejected", reason, state)
+            changed = _review_bulk("rejected", reason, reviewer, state)
             emit_success(
                 state,
                 "review reject",
@@ -1191,7 +1508,7 @@ def review_reject(
                 "MISSING_MEMORY_ID", "memory id is required unless --all is used"
             )
         _config, store = _load_from_root(state.root)
-        memory = transition(store, memory_id, "rejected", reason)
+        memory = transition(store, memory_id, "rejected", reason, reviewer)
         emit_success(
             state,
             "review reject",
@@ -1207,8 +1524,12 @@ def review_reject(
 
 
 @review_app.command("archive", hidden=True)
-def review_archive(memory_id: str, reason: str = typer.Option(..., "--reason")) -> None:
-    memory_status(memory_id, "archived", reason)
+def review_archive(
+    memory_id: str,
+    reason: str = typer.Option(..., "--reason"),
+    reviewer: str = typer.Option("agent", "--reviewer"),
+) -> None:
+    memory_status(memory_id, "archived", reason, reviewer)
 
 
 @app.command(hidden=True)
@@ -1694,15 +2015,37 @@ def import_run_html_cmd(
 
 
 @import_app.command("current-run")
-def import_current_run(json_output: bool = typer.Option(False, "--json")) -> None:
-    """Report whether current-run import is available in this runtime."""
-    data = {
-        "ok": False,
-        "unsupported": True,
-        "message": "current-run import is not supported in this runtime",
-    }
-    _json(data) if json_output else typer.echo(data["message"])
-    raise typer.Exit(2)
+def import_current_run(
+    ctx: typer.Context, json_output: bool = typer.Option(False, "--json")
+) -> None:
+    """Import the current run when the harness-neutral bridge is configured."""
+    if not os.environ.get("MEMORYLEDGER_CURRENT_RUN_FILE"):
+        data = {
+            "ok": False,
+            "unsupported": True,
+            "message": "current-run import is not supported in this runtime",
+        }
+        _json(data) if json_output else typer.echo(data["message"])
+        raise typer.Exit(2)
+
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        result = _ingest_current_run(state.root)
+        emit_success(
+            state,
+            "import current-run",
+            result=result.to_dict(),
+            human_output=f"{result.run.id}: {'duplicate' if result.duplicate else 'ingested'}",
+            events=(
+                {
+                    "type": "run.ingested",
+                    "run_id": result.run.id,
+                    "duplicate": result.duplicate,
+                },
+            ),
+        )
+    except Exception as exc:
+        _handle_error(exc, state)
 
 
 # ── Canonical commands (Phase 4) ──────────────────────────────────────────
@@ -1717,6 +2060,7 @@ def memory_set_status(
     memory_id: str,
     status: str,
     reason: str = typer.Option(..., "--reason"),
+    reviewer: str = typer.Option("agent", "--reviewer"),
 ) -> None:
     """Change the lifecycle status of one memory."""
     state = _get_state()
@@ -1724,7 +2068,7 @@ def memory_set_status(
         _config, store = _load()
         from .review import transition
 
-        memory = transition(store, memory_id, status, reason)
+        memory = transition(store, memory_id, status, reason, reviewer)
         emit_success(
             state,
             "memory set-status",
@@ -1738,6 +2082,38 @@ def memory_set_status(
                     "type": "memory.status_changed",
                     "memory_id": memory.id,
                     "status": status,
+                },
+            ),
+        )
+    except Exception as exc:
+        _handle_error(exc)
+
+
+@memory_app.command("set-validity")
+def memory_set_validity(
+    memory_id: str,
+    status: str = typer.Option(..., "--status"),
+    reason: str = typer.Option(..., "--reason"),
+    reviewer: str = typer.Option("agent", "--reviewer"),
+) -> None:
+    """Change the truth-validity state of one memory."""
+    state = _get_state()
+    try:
+        _config, store = _load()
+        memory = store.update_validity(memory_id, status, reason, reviewer)
+        emit_success(
+            state,
+            "memory set-validity",
+            result={
+                "memory_id": memory.id,
+                "validity_status": memory.validity_status,
+                "version": memory.version,
+            },
+            events=(
+                {
+                    "type": "memory.validity_changed",
+                    "memory_id": memory.id,
+                    "validity_status": memory.validity_status,
                 },
             ),
         )
@@ -1778,6 +2154,7 @@ def memory_archive(
     ctx: typer.Context,
     memory_id: str,
     reason: str = typer.Option(..., "--reason"),
+    reviewer: str = typer.Option("agent", "--reviewer"),
 ) -> None:
     """Archive a memory record."""
     state = get_state(ctx)
@@ -1785,7 +2162,7 @@ def memory_archive(
         _config, store = _load_from_root(state.root)
         from .review import transition
 
-        memory = transition(store, memory_id, "archived", reason)
+        memory = transition(store, memory_id, "archived", reason, reviewer)
         emit_success(
             state,
             "memory archive",

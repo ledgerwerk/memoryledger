@@ -1,8 +1,9 @@
 # Memory model
 
-A memory has a stable identifier such as `memory-0001`. The identifier is
-allocated from storage metadata, not from timestamps. Supported kinds are
-`rule`, `learning`, `episode`, `procedure`, `semantic`, `document`, and `local`.
+A memory is a curated claim or practice that can guide future work. Each record has a
+stable identifier such as `memory-0001`, allocated from storage metadata rather
+than timestamps. New durable captures use `decision`, `constraint`, and `lesson`;
+existing `handoff` and renderer-era records remain readable for compatibility.
 Scopes are `global`, `repo`, `directory`, `file`, `command`, `workflow`, and
 `local`. Render targets are `root_agents`, `linked_doc`, `nested_agents`, and
 `none`.
@@ -39,3 +40,19 @@ Always create and review a plan before implementation.
 ```
 
 The storage serializer remains authoritative for exact field names and defaults.
+
+
+## Experience and memory
+
+Ingest stores sanitized session events as immutable run evidence. Ingestion does not
+create memories. Run events are untrusted experience, kept separate from concise,
+reusable project knowledge. They may support a claim through a run evidence
+reference, but event text is not current guidance.
+
+A durable memory can carry descriptive `applies_when` and `invalidates_when`
+conditions. Dreaming proposes evidence-backed candidates from selected experience;
+candidates remain outside normal recall and context until reviewed and accepted.
+Only accepted, active, non-superseded memories become current guidance.
+
+See [Evidence](evidence.md) for run references and [Agent-driven
+dreaming](dreaming.md) for the trust boundary and consolidation workflow.

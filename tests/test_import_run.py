@@ -7,7 +7,8 @@ from pathlib import Path
 from .conftest import invoke_ok
 
 
-def test_import_run_html_and_current_run(runner, work: Path) -> None:
+def test_import_run_html_and_current_run(runner, work: Path, monkeypatch) -> None:
+    monkeypatch.delenv("MEMORYLEDGER_CURRENT_RUN_FILE", raising=False)
     html = work / "run.html"
     html.write_text("<html><body>Durable lesson</body></html>")
     invoke_ok(runner, ["init"])

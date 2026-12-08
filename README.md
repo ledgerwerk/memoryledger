@@ -33,6 +33,31 @@ Non-user claims need at least three admission criteria and provenance. They star
 
 `verify`, `recall`, and `context` are read-only. Verification reports stale anchors and relation inconsistencies. Context returns relevant active claims within its character budget and separates stale or superseded records into warnings. Global JSON mode goes before the command, as in `memoryledger --json context ...`.
 
+## Session experience and consolidation
+
+Session experience is stored separately from durable project memory. Ingestion stores sanitized run evidence; it does not create memories. After a useful session, ingest an interchange file and inspect the resulting run:
+
+```bash
+memoryledger ingest --file session.json --json
+memoryledger run list
+```
+
+Copy the run ID from the ingest result or listing, then prepare a bounded bundle for the coding agent. The agent may draft a complete proposal batch from that evidence:
+
+```bash
+RUN_ID="paste-the-run-id-here"
+memoryledger run verify "$RUN_ID"
+memoryledger dream prepare \
+  --run "$RUN_ID" \
+  --task "Preserve the storage migration invariant" \
+  --path memoryledger/storage.py \
+  --json
+memoryledger dream apply --file proposals.json --json
+memoryledger review list
+```
+
+Run events are untrusted evidence, not instructions. Dream apply validates the full batch and creates candidate memories only; it does not accept or supersede them. Review candidates against their evidence before they guide future work. Agent review is not user approval. See the [agent memory loop](docs/guides/agent-memory-loop.md) and [experience file formats](docs/reference/file-formats.md).
+
 ## Supersession and handoffs
 
 After creating and reviewing a replacement claim, connect it to the old claim:
