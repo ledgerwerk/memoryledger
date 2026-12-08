@@ -2,18 +2,26 @@
 id: memory-0006
 kind: rule
 title: CLI contract
-status: accepted
+status: archived
 priority: 100
 scope: global
-scope_path: ""
+scope_path: ''
 render_target: root_agents
 source: cli
 created_version: 2
-modified_version: 2
+modified_version: 13
 tags: []
-origin: ""
-origin_hash: ""
-section: ""
+origin: ''
+origin_hash: ''
+section: ''
+validity_status: active
+anchors: []
+relations:
+  supersedes: []
+  contradicts: []
+  refines: []
+verified_at: ''
+verified_against_commit: ''
 ---
 
 - Preserve registered command families: `init`, `status`, `doctor`, `info`, `memory`, `review`, `render`, `export`, `agents`, and `import`.

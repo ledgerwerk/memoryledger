@@ -7,6 +7,7 @@ import json
 import shutil
 from collections.abc import Mapping
 from pathlib import Path
+from typing import cast
 
 from ..errors import MemoryledgerError
 from ..guardrails import safe_to_replace
@@ -68,8 +69,8 @@ class LinkedDocsDirMigration:
             "pending": bool(data["pending"]),
             "from": data["from"],
             "to": data["to"],
-            "generated_files": len(data["move"]),
-            "manual_files": len(data["skip"]),
+            "generated_files": len(cast(list[str], data["move"])),
+            "manual_files": len(cast(list[str], data["skip"])),
         }
 
     def plan(
@@ -156,7 +157,7 @@ class LinkedDocsDirMigration:
             }
         source = root / LEGACY_DIR
         target_root = root / CANONICAL_DIR
-        moves = [str(item) for item in current["move"]]
+        moves = cast(list[str], current["move"])
         for rel in moves:
             destination = target_root / (root / rel).relative_to(source)
             safe_to_replace(destination)

@@ -3,7 +3,7 @@ from __future__ import annotations
 import difflib
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import click
 import typer
@@ -12,7 +12,9 @@ from ledgercore.cli import (
 )
 
 from . import __version__
+from .adapters.agents_md import export_agents_md, render_agents_md
 from .adopt import adopt, adoption_plan, verify_adoption
+from .anchors import create_path_anchor, create_python_symbol_anchor
 from .cli_common import (
     _read_input,
     emit_error,
@@ -22,10 +24,12 @@ from .cli_common import (
     translate_error,
 )
 from .command_results import NextActionResult
+from .context import build_context
 from .errors import MemoryledgerError
 from .evidence_scan import apply as apply_scan
 from .evidence_scan import scan as scan_evidence
-from .guardrails import validate_memory, validate_scope_path
+from .guardrails import validate_generated_text, validate_memory, validate_scope_path
+from .handoff import close_handoff, create_handoff, show_handoff
 from .intake import import_run_html as intake_run_html
 from .intake import import_text as intake_text
 from .migration import apply_plan, build_plan, cleanup_legacy, recover_plan, write_plan
@@ -35,6 +39,7 @@ from .models import (
     RENDER_TARGETS,
     SCOPES,
     STATUSES,
+    VNEXT_KINDS,
     EvidenceRef,
 )
 from .project import (
@@ -45,6 +50,7 @@ from .project import (
 )
 from .render import export as export_rendered
 from .render import render_all, write_rendered
+from .retrieve import recall_memories, select_recall_items
 from .review import transition
 from .storage import (
     Store,
@@ -58,6 +64,7 @@ from .templates import (
     remove_template,
     template_content,
 )
+from .verify import verify_memories
 
 app = typer.Typer(
     no_args_is_help=True, help="Auditable long-term project memory ledger."
@@ -68,6 +75,9 @@ evidence_app = typer.Typer(
 )
 review_app = typer.Typer(no_args_is_help=True, help="Review candidate memory records.")
 import_app = typer.Typer(no_args_is_help=True, help="Import memory candidates.")
+handoff_app = typer.Typer(
+    no_args_is_help=True, help="Manage short-lived task handoffs."
+)
 agents_app = typer.Typer(no_args_is_help=True, help="Run agent-oriented workflows.")
 templates_app = typer.Typer(
     no_args_is_help=True, help="Deprecated template command aliases."
@@ -91,6 +101,7 @@ app.add_typer(memory_app, name="memory")
 memory_app.add_typer(evidence_app, name="evidence")
 app.add_typer(review_app, name="review")
 app.add_typer(import_app, name="import")
+app.add_typer(handoff_app, name="handoff")
 app.add_typer(agents_app, name="agents")
 app.add_typer(templates_app, name="templates", hidden=True)  # deprecated alias
 app.add_typer(template_app, name="template")
@@ -107,7 +118,7 @@ def _json(data: object) -> None:
 
 def get_state(ctx: typer.Context | None = None) -> CommonCLIState:
     """Get the one state object stored by the root Typer callback."""
-    current = ctx or click.get_current_context(silent=True)
+    current: Any = ctx or click.get_current_context(silent=True)
     while current is not None:
         if current.obj and "state" in current.obj:
             return current.obj["state"]
@@ -274,6 +285,379 @@ def doctor(
         result = {"ok": not issues, "issues": issues, "layout": discovery.status}
         human = "ok" if not issues else "issues: " + ", ".join(issues)
         emit_success(state, "doctor", result=result, human_output=human)
+    except Exception as exc:
+        _handle_error(exc, state)
+
+
+@app.command()
+def remember(
+    ctx: typer.Context,
+    kind: str = typer.Option(..., "--type"),
+    summary: str = typer.Option(..., "--summary"),
+    text: str | None = typer.Option(None, "--text"),
+    file: Path | None = typer.Option(None, "--file"),
+    stdin: bool = typer.Option(False, "--stdin"),
+    scope: str = typer.Option(..., "--scope"),
+    scope_path: str = typer.Option("", "--scope-path"),
+    source: str = typer.Option("agent", "--source"),
+    evidence_uri: str = typer.Option("", "--evidence-uri"),
+    reason: str = typer.Option("", "--reason"),
+    anchor_paths: list[str] = typer.Option([], "--path"),
+    symbols: list[str] = typer.Option([], "--symbol"),
+    admissions: list[str] = typer.Option([], "--admission"),
+    json_output: bool = typer.Option(False, "--json", hidden=True),
+) -> None:
+    """Capture a scoped memory with explicit provenance and admission evidence."""
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        kind = _validate_choice("kind", kind, VNEXT_KINDS)
+        scope = _validate_choice("scope", scope, SCOPES)
+        if source not in {"user", "agent", "external"}:
+            raise MemoryledgerError(
+                "INVALID_SOURCE", "source must be one of: user, agent, external"
+            )
+        admission_values = {
+            "not_cheaply_derivable",
+            "future_use",
+            "concrete_scope",
+            "evidence",
+            "invalidation_condition",
+            "changes_future_action",
+        }
+        invalid_admissions = sorted(set(admissions) - admission_values)
+        if invalid_admissions:
+            raise MemoryledgerError(
+                "INVALID_ADMISSION",
+                "unsupported admission criteria: " + ", ".join(invalid_admissions),
+            )
+        if source == "user" and not reason.strip():
+            raise MemoryledgerError(
+                "MISSING_PROVENANCE", "user-sourced memories require --reason"
+            )
+        if source != "user" and len(set(admissions)) < 3:
+            raise MemoryledgerError(
+                "INSUFFICIENT_ADMISSION",
+                "non-user memories require at least three distinct --admission criteria",
+            )
+        if (
+            source != "user"
+            and not evidence_uri.strip()
+            and not anchor_paths
+            and not symbols
+        ):
+            raise MemoryledgerError(
+                "MISSING_PROVENANCE",
+                "provide --evidence-uri, --path, or --symbol as provenance",
+            )
+
+        config, store = _load_from_root(state.root)
+        validate_scope_path(config.root, scope_path)
+        content = _read_input(text, file, stdin)
+        anchors = [create_path_anchor(config.root, path) for path in anchor_paths]
+        for value in symbols:
+            path, separator, symbol = value.partition("::")
+            if not separator or not path or not symbol:
+                raise MemoryledgerError(
+                    "INVALID_SYMBOL_ANCHOR",
+                    "symbol anchors must use PATH::QUALIFIED_SYMBOL",
+                )
+            anchors.append(create_python_symbol_anchor(config.root, path, symbol))
+
+        evidence_refs: list[EvidenceRef] = []
+        evidence_paths = sorted({anchor.path for anchor in anchors})
+        evidence_refs.extend(
+            EvidenceRef(kind="file", title=f"Repository path {path}", uri=path)
+            for path in evidence_paths
+        )
+        if evidence_uri.strip():
+            evidence_refs.append(
+                EvidenceRef(
+                    kind="external",
+                    title="Capture provenance",
+                    uri=evidence_uri.strip(),
+                )
+            )
+        if source == "user":
+            evidence_refs.append(
+                EvidenceRef(
+                    kind="user_approval",
+                    title="Explicit user decision",
+                    uri=f"user-decision:{summary}",
+                    excerpt=reason.strip(),
+                )
+            )
+
+        evidence_lines = [f"Capture source: {source}"]
+        if evidence_uri.strip():
+            evidence_lines.append(f"Evidence URI: {evidence_uri.strip()}")
+        if source == "user":
+            evidence_lines.append(f"User decision: {reason.strip()}")
+        if admissions:
+            evidence_lines.append(
+                "Admission criteria: " + ", ".join(sorted(set(admissions)))
+            )
+        memory = store.create(
+            kind,
+            summary,
+            content,
+            "\n".join(evidence_lines),
+            scope,
+            scope_path,
+            "none",
+            source=source,
+            evidence_refs=evidence_refs,
+            review_status="accepted" if source == "user" else "candidate",
+            validity_status="active",
+            anchors=anchors,
+        )
+        emit_success(
+            state,
+            "remember",
+            result=memory.to_dict(),
+            human_output=f"{memory.id}: {memory.status} ({memory.validity_status}) {memory.title}",
+        )
+    except Exception as exc:
+        _handle_error(exc, state)
+
+
+@app.command()
+def context(
+    ctx: typer.Context,
+    task: str = typer.Option(..., "--task"),
+    paths: list[str] = typer.Option([], "--path"),
+    symbols: list[str] = typer.Option([], "--symbol"),
+    commands: list[str] = typer.Option([], "--command"),
+    workflows: list[str] = typer.Option([], "--workflow"),
+    max_items: int = typer.Option(10, "--max-items"),
+    budget_chars: int = typer.Option(2500, "--budget-chars"),
+    explain_score: bool = typer.Option(False, "--explain-score"),
+    json_output: bool = typer.Option(False, "--json", hidden=True),
+) -> None:
+    """Build a bounded task context with stale claims separated as warnings."""
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        _config, store = _load_from_root(state.root)
+        memories = store.all_memories()
+        contents = {memory.id: store.read_content(memory.id) for memory in memories}
+        evidence_texts = {
+            memory.id: store.read_evidence(memory.id) for memory in memories
+        }
+        result = build_context(
+            state.root,
+            memories,
+            contents,
+            task=task,
+            paths=paths,
+            symbols=symbols,
+            commands=commands,
+            workflows=workflows,
+            evidence_texts=evidence_texts,
+            max_items=max_items,
+            budget_chars=budget_chars,
+            explain_score=explain_score,
+        )
+        emit_success(
+            state,
+            "context",
+            result=result.to_dict(contents),
+            human_output=result.markdown,
+        )
+    except Exception as exc:
+        _handle_error(exc, state)
+
+
+@app.command()
+def recall(
+    ctx: typer.Context,
+    query: str = typer.Option("", "--query"),
+    paths: list[str] = typer.Option([], "--path"),
+    symbols: list[str] = typer.Option([], "--symbol"),
+    commands: list[str] = typer.Option([], "--command"),
+    workflows: list[str] = typer.Option([], "--workflow"),
+    max_items: int = typer.Option(10, "--max-items"),
+    budget_chars: int = typer.Option(4000, "--budget-chars"),
+    explain_score: bool = typer.Option(False, "--explain-score"),
+    json_output: bool = typer.Option(False, "--json", hidden=True),
+) -> None:
+    """Retrieve bounded, ranked active memories for a task."""
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        _config, store = _load_from_root(state.root)
+        memories = store.all_memories()
+        contents = {memory.id: store.read_content(memory.id) for memory in memories}
+        evidence_texts = {
+            memory.id: store.read_evidence(memory.id) for memory in memories
+        }
+        ranked = recall_memories(
+            state.root,
+            memories,
+            contents,
+            task=query,
+            paths=paths,
+            symbols=symbols,
+            commands=commands,
+            workflows=workflows,
+            evidence_texts=evidence_texts,
+        )
+        selection = select_recall_items(
+            ranked,
+            contents,
+            max_items=max_items,
+            budget_chars=budget_chars,
+            explain_score=explain_score,
+        )
+        result = {
+            "query": query,
+            "paths": paths,
+            "symbols": symbols,
+            "commands": commands,
+            "workflows": workflows,
+            "count": len(selection.items),
+            "max_items": max_items,
+            "budget_chars": budget_chars,
+            "used_chars": selection.used_chars,
+            "truncated": selection.truncated,
+            "explain_score": explain_score,
+            "items": [
+                {
+                    **item.memory.to_dict(),
+                    "content": contents.get(item.memory.id, ""),
+                    "score": item.score,
+                    "reasons": list(item.reasons) if explain_score else [],
+                    "freshness": item.freshness,
+                    "evidence_strength": item.evidence_strength,
+                }
+                for item in selection.items
+            ],
+        }
+        emit_success(
+            state,
+            "recall",
+            result=result,
+            human_output=selection.rendered_text or "No relevant memories found.",
+        )
+    except Exception as exc:
+        _handle_error(exc, state)
+
+
+@handoff_app.command("create")
+def handoff_create(
+    ctx: typer.Context,
+    task: str = typer.Option(..., "--task"),
+    text: str | None = typer.Option(None, "--text"),
+    file: Path | None = typer.Option(None, "--file"),
+    stdin: bool = typer.Option(False, "--stdin"),
+    json_output: bool = typer.Option(False, "--json", hidden=True),
+) -> None:
+    """Create short-lived task state separate from durable memories."""
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        body = (
+            f"## Objective\n\n{task}"
+            if text is None and file is None and not stdin
+            else _read_input(text, file, stdin)
+        )
+        config, _store = _load_from_root(state.root)
+        handoff = create_handoff(config, task, body)
+        emit_success(
+            state,
+            "handoff create",
+            result=handoff.to_dict(),
+            human_output=f"{handoff.id}: {handoff.status} {handoff.task}",
+        )
+    except Exception as exc:
+        _handle_error(exc, state)
+
+
+@handoff_app.command("show")
+def handoff_show(
+    ctx: typer.Context,
+    handoff_id: str | None = typer.Argument(None),
+    json_output: bool = typer.Option(False, "--json", hidden=True),
+) -> None:
+    """Show a handoff, defaulting to the latest active handoff."""
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        config, _store = _load_from_root(state.root)
+        handoff = show_handoff(config, handoff_id)
+        emit_success(
+            state,
+            "handoff show",
+            result=handoff.to_dict(),
+            human_output=f"{handoff.id}: {handoff.status} {handoff.task}\n{handoff.body.rstrip()}",
+        )
+    except Exception as exc:
+        _handle_error(exc, state)
+
+
+@handoff_app.command("close")
+def handoff_close(
+    ctx: typer.Context,
+    handoff_id: str = typer.Argument(...),
+    json_output: bool = typer.Option(False, "--json", hidden=True),
+) -> None:
+    """Close a handoff while preserving its historical record."""
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        config, _store = _load_from_root(state.root)
+        handoff = close_handoff(config, handoff_id)
+        emit_success(
+            state,
+            "handoff close",
+            result=handoff.to_dict(),
+            human_output=f"{handoff.id}: {handoff.status}",
+        )
+    except Exception as exc:
+        _handle_error(exc, state)
+
+
+@app.command()
+def supersede(
+    ctx: typer.Context,
+    old_id: str = typer.Argument(...),
+    replacement_id: str = typer.Option(..., "--by"),
+    reason: str = typer.Option(..., "--reason"),
+    json_output: bool = typer.Option(False, "--json", hidden=True),
+) -> None:
+    """Record an accepted memory as the replacement for an older claim."""
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        _config, store = _load_from_root(state.root)
+        old, replacement = store.supersede(old_id, replacement_id, reason)
+        emit_success(
+            state,
+            "supersede",
+            result={
+                "superseded_id": old.id,
+                "replacement_id": replacement.id,
+                "superseded_validity_status": old.validity_status,
+                "replacement_validity_status": replacement.validity_status,
+            },
+            human_output=f"{old.id} superseded by {replacement.id}",
+        )
+    except Exception as exc:
+        _handle_error(exc, state)
+
+
+@app.command()
+def verify(
+    ctx: typer.Context,
+    memory_id: str | None = typer.Argument(None),
+    json_output: bool = typer.Option(False, "--json", hidden=True),
+) -> None:
+    """Check memory freshness anchors without modifying canonical state."""
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        _config, store = _load_from_root(state.root)
+        result = verify_memories(state.root, store.all_memories(), memory_id)
+        emit_success(
+            state,
+            "verify",
+            result=result.to_dict(),
+            human_output=result.human_output(),
+        )
+        if not result.ok:
+            raise typer.Exit(1)
     except Exception as exc:
         _handle_error(exc, state)
 
@@ -1012,6 +1396,33 @@ def agents_plan(
     )
 
 
+@agents_app.command("adapter")
+def agents_adapter(
+    ctx: typer.Context,
+    output: Path = typer.Option(Path("AGENTS.md"), "--output"),
+    print_output: bool = typer.Option(False, "--print"),
+    json_output: bool = typer.Option(False, "--json", hidden=True),
+) -> None:
+    """Print or safely export minimal AGENTS.md instructions."""
+    state = state_with_local_json(get_state(ctx), json_output)
+    try:
+        config, _store = _load_from_root(state.root)
+        text = render_agents_md()
+        validate_generated_text(text, config.render.max_root_agents_chars)
+        if print_output:
+            result = {"path": None, "text": text, "mutated": False}
+            human_output = text
+        else:
+            path = export_agents_md(
+                config.root, output, config.render.max_root_agents_chars
+            )
+            result = {"path": str(path), "text": text, "mutated": True}
+            human_output = f"Wrote {path}"
+        emit_success(state, "agents adapter", result=result, human_output=human_output)
+    except Exception as exc:
+        _handle_error(exc, state)
+
+
 @agents_app.command("render", hidden=True)
 def agents_render(
     ctx: typer.Context, json_output: bool = typer.Option(False, "--json", hidden=True)
@@ -1072,7 +1483,9 @@ def agents_adopt(
                 if apply
                 else "\n".join(
                     f"{proposal['kind']} {proposal['title']}"
-                    for proposal in data.get("proposals", [])
+                    for proposal in cast(
+                        list[dict[str, object]], data.get("proposals", [])
+                    )
                     if isinstance(proposal, dict)
                 )
             ),

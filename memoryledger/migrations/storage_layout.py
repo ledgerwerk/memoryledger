@@ -6,6 +6,7 @@ import shutil
 from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
+from typing import Any, Literal, cast
 
 import ledgercore
 
@@ -13,6 +14,7 @@ from ..config import render_tool_config, tool_config_from_legacy
 from ..errors import MemoryledgerError
 from ..legacy import load_legacy_data
 from ..migration import (
+    MigrationPlan,
     _target_manifest,
     build_plan,
     find_legacy_config,
@@ -93,6 +95,8 @@ class StorageLayoutMigration:
     ) -> Mapping[str, object]:
         plan_obj = build_plan(root, adopt_project_uuid=adopt_project_uuid)
         details = plan_obj.to_dict()
+        source = cast(Mapping[str, Any], details["source"])
+        target = cast(Mapping[str, Any], details["target"])
         result: dict[str, object] = {
             "migration": self.name,
             "migration_id": plan_obj.migration_id,
@@ -108,8 +112,8 @@ class StorageLayoutMigration:
                     plan_obj.migration_id,
                     plan_obj.canonical_project_uuid,
                     root,
-                    details["source"],
-                    details["target"],
+                    source,
+                    target,
                     details,
                     warnings=list(plan_obj.warnings),
                 ),
@@ -129,9 +133,10 @@ class StorageLayoutMigration:
         plan_obj = build_plan(root, adopt_project_uuid=adopt_project_uuid)
         if plan_file is not None:
             saved = self._read_and_validate_plan(root, plan_file, plan_obj)
+            saved_domain = cast(Mapping[str, Any], saved.get("domain", {}))
+            saved_identity = cast(Mapping[str, Any], saved_domain.get("identity", {}))
             if (
-                saved.get("domain", {}).get("identity", {}).get("adoption_authorized")
-                is not True
+                saved_identity.get("adoption_authorized") is not True
                 and adopt_project_uuid is False
             ):
                 raise MemoryledgerError(
@@ -254,7 +259,10 @@ class StorageLayoutMigration:
     ) -> Mapping[str, object]:
         journal_path = journal if journal.is_absolute() else root / journal
         result = ledgercore.recover_storage_migration(
-            journal_path, policy=policy, dry_run=dry_run, project_root=root
+            journal_path,
+            policy=cast(Literal["auto", "resume", "rollback"], policy),
+            dry_run=dry_run,
+            project_root=root,
         )
         return {"migration": self.name, **_result_mapping(result)}
 
@@ -306,7 +314,7 @@ class StorageLayoutMigration:
 
     @staticmethod
     def _read_and_validate_plan(
-        root: Path, path: Path, current: object
+        root: Path, path: Path, current: MigrationPlan
     ) -> dict[str, object]:
         plan_path = path if path.is_absolute() else root / path
         try:
@@ -330,7 +338,7 @@ class StorageLayoutMigration:
 
     @staticmethod
     def _prepare_source(
-        plan: object, prepared: Path, *, adopt_project_uuid: bool
+        plan: MigrationPlan, prepared: Path, *, adopt_project_uuid: bool
     ) -> None:
         plan_obj = plan
         if prepared.exists():

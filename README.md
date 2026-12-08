@@ -1,95 +1,75 @@
 # memoryledger
 
-`memoryledger` is an auditable long-term project memory ledger and deterministic `AGENTS.md` renderer.
+MemoryLedger is a repository-local truth-maintenance and task-scoped recall layer. It preserves decisions, constraints, and failed approaches that cannot be cheaply reconstructed from source. Renderer-era `AGENTS.md` generation remains available as legacy compatibility; `AGENTS.md` is an optional adapter, not the source of truth.
 
-`AGENTS.md` is a generated entry point. Canonical durable memory lives in
-`.ledger/memoryledger/data/`; rendered previews live in the resolved Ledgercore
-`artifacts` cache mount.
+Read the [product direction](docs/concepts/product-direction.md) for the rationale, roadmap, success measures, and archive criteria. See the [CLI reference](docs/reference/cli.md) for registered commands.
 
-## Quick start
+## Primary workflow
+
+Initialize a workspace, capture a scoped claim with provenance, check its freshness, then retrieve bounded context for the task:
 
 ```bash
 memoryledger init
-cat <<'EOF' | memoryledger --json memory create --kind rule --title "Use plans" --scope repo --stdin
-Always plan before implementation.
+
+memoryledger remember \
+  --type lesson \
+  --summary "Keep recall tied to the current task" \
+  --scope repo \
+  --source agent \
+  --path memoryledger/retrieve.py \
+  --admission not_cheaply_derivable \
+  --admission future_use \
+  --admission changes_future_action \
+  --text "A durable lesson should change a future action."
+
+memoryledger --json verify
+memoryledger --json context \
+  --task "Fix a retrieval regression" \
+  --path memoryledger/retrieve.py \
+  --budget-chars 2500
+```
+
+Non-user claims need at least three admission criteria and provenance. They start as candidates and require an authorized review transition before they become current guidance. User decisions can be captured with `--source user --reason "..."` when the user explicitly made or approved that decision. Review status and truth validity are separate.
+
+`verify`, `recall`, and `context` are read-only. Verification reports stale anchors and relation inconsistencies. Context returns relevant active claims within its character budget and separates stale or superseded records into warnings. Global JSON mode goes before the command, as in `memoryledger --json context ...`.
+
+## Supersession and handoffs
+
+After creating and reviewing a replacement claim, connect it to the old claim:
+
+```bash
+memoryledger supersede memory-0001 \
+  --by memory-0002 \
+  --reason "The accepted decision replaces the earlier constraint."
+```
+
+Handoffs are short-lived task state, not durable memories. They can be created, shown, and closed independently:
+
+```bash
+cat <<'EOF' | memoryledger handoff create --task "Fix retrieval regression" --stdin
+## Next action
+
+Run the focused retrieval test and inspect the ranking explanation.
 EOF
-memoryledger --json review accept memory-0001 --reason "User approved project rule."
-memoryledger preview
-memoryledger --json export
+memoryledger handoff show
+memoryledger handoff close handoff-0001
 ```
 
-The short alias `memledger` exposes the same CLI.
+## Optional AGENTS adapter
 
-New projects use the shared Ledgercore schema-3 manifest at `.ledger/ledger.toml`,
-with tool config at `.ledger/memoryledger/config.toml` and durable records under
-`.ledger/memoryledger/data/`. Initialization creates exact `data=project` and
-`artifacts=cache` mounts and binding markers; the artifacts cache is initialized
-only when a preview is written.
-
-If a valid shared `.ledger/ledger.toml` already exists for other Ledger tools,
-`memoryledger init` preserves that project identity and existing registrations
-and appends the Memoryledger registration to the shared manifest.
-
-Inspect layout without creating state with:
+Preview the minimal instructions without writing, or safely export them to a generated target:
 
 ```bash
-memoryledger storage where
-memoryledger storage validate --strict
+memoryledger agents adapter --print
+memoryledger agents adapter --output AGENTS.md
 ```
 
-Existing legacy projects migrate explicitly and copy-first:
+The adapter points agents to task-scoped recall. It does not publish memory records. Export is workspace-confined and refuses to overwrite a manual file. Never edit generated `AGENTS.md` files directly.
 
-```bash
-memoryledger --json migrate plan storage-layout --adopt-project-uuid --output .ledger/migrations/storage-layout.json
-memoryledger --json migrate apply storage-layout --plan-file .ledger/migrations/storage-layout.json --adopt-project-uuid
-memoryledger --json migrate recover storage-layout --journal .ledger/migrations/<migration-id>.toml --policy auto
-memoryledger --json migrate cleanup storage-layout --dry-run
-```
+## Legacy compatibility
 
-Migration preserves the legacy config and data until an explicitly confirmed
-cleanup. It rejects unsafe files and conflicting project identity or mount
-registrations, verifies copied regular files with SHA-256, and writes the shared
-manifest last.
+Existing `.ledger/memoryledger/data/memories/*.md` records and renderer-era workflows remain supported. Commands such as `memory create`, `review`, `preview`, `build`, `export`, storage migrations, and `agents adopt` are compatibility behavior, not the primary product workflow. The legacy renderer also excludes stale and superseded claims from current guidance. The `memledger` alias invokes the same CLI.
 
-To build or update `AGENTS.md`, update memory records first, then render and
-export. Do not edit generated `AGENTS.md` files directly.
+Install with Python 3.10 or later using `python -m pip install memoryledger`, or use an editable checkout. The project uses Ledgercore-managed schema-3 storage. Read the [migration guide](docs/guides/migrations.md) before changing an existing storage layout.
 
-Rendered targets are owned only when configured and marked with
-`<!-- Generated by memoryledger. Do not edit directly. -->`. Do not edit those
-files directly. Files under `agent_docs/` without the marker may be manual.
-Export refuses to overwrite any manual target, including when `--backup` is
-passed. Use `memoryledger --json agents adopt AGENTS.md` for a read-only
-preview that reports source hash, headings, proposed memories, placement, and
-root shrink expectations. After user approval, run
-`memoryledger --json agents adopt AGENTS.md --apply --backup --accept --reason "..."`,
-then read `result.backup` and verify with `memoryledger --json agents verify-adoption --source "<exact backup path>"`. Adoption preserves the full original source
-as generated linked memory and the root links to it.
-
-For multiline or shell-sensitive content, prefer `--stdin` with a
-single-quoted heredoc instead of `--text`. Use `memoryledger schema values` to
-list valid kinds, scopes, render targets, statuses, and evidence kinds.
-
-Example:
-
-```bash
-cat <<'EOF' | memoryledger --json memory create --kind rule --title "Use memoryledger for AGENTS" --scope repo --stdin
-Do not edit AGENTS.md directly; update memoryledger records and export.
-EOF
-memoryledger --json review accept memory-0001 --reason "User approved project memory workflow."
-memoryledger --json finalize --accept-all --reason "User approved project memory workflow." --export
-```
-
-Additional intake commands are `template list/show/apply/sync/remove`,
-`evidence scan`, and `import run-html`. All producer output remains candidate
-memory until explicit review. Structured evidence is managed with
-`memory evidence list/add`. Both `memoryledger` and `memledger` expose the same
-commands.
-
-Storage v2 compatibility reads legacy records, while canonical records live at
-`.ledger/memoryledger/data/memories/memory-NNNN.md` with YAML front matter.
-Legacy sidecar storage can be normalized with
-`memoryledger --json migrate plan storage-v2 --output .ledger/migrations/storage-v2.json` and
-`memoryledger --json migrate apply storage-v2 --plan-file .ledger/migrations/storage-v2.json`.
-Generated linked documents now default to `agent_docs/`; migrate generated files only with
-`memoryledger --json migrate plan linked-docs-dir --output .ledger/migrations/linked-docs-dir.json`
-then `memoryledger --json migrate apply linked-docs-dir --plan-file .ledger/migrations/linked-docs-dir.json`.
+More: [quickstart](docs/getting-started/quickstart.md), [memory workflow](docs/guides/memory-workflow.md), [compatibility](docs/reference/compatibility.md), and [product direction](docs/concepts/product-direction.md).

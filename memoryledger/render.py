@@ -10,6 +10,7 @@ from ledgercore.time import utc_now_iso
 from .guardrails import safe_to_replace, validate_generated_text, validate_scope_path
 from .models import GENERATED_MARKER, Config, Memory
 from .storage import Store
+from .verify import verify_memories
 
 DOC_MAP = {
     "procedure": ("Procedures", "procedures.md"),
@@ -44,10 +45,36 @@ def _escape_markdown(value: str) -> str:
     return escaped
 
 
-def _active(config: Config, memories: list[Memory]) -> list[Memory]:
+def _active(config: Config, memories: list[Memory], root: Path) -> list[Memory]:
+    freshness = {
+        memory.memory_id: memory.status
+        for memory in verify_memories(root, memories).memories
+    }
+    by_id = {memory.id: memory for memory in memories}
+    superseded_ids: set[str] = set()
+    for source in memories:
+        if (
+            source.status != "accepted"
+            or source.validity_status != "active"
+            or freshness.get(source.id, "active") != "active"
+        ):
+            continue
+        for target_id in source.relations.supersedes:
+            target = by_id.get(target_id)
+            if (
+                target is not None
+                and target.status == "accepted"
+                and target.validity_status == "active"
+            ):
+                superseded_ids.add(target_id)
+
     result = []
     for memory in memories:
         if memory.status != "accepted" and not config.render.include_rejected:
+            continue
+        if memory.validity_status != "active" or memory.id in superseded_ids:
+            continue
+        if freshness.get(memory.id, "active") != "active":
             continue
         if memory.kind == "local" and not config.render.include_local:
             continue
@@ -103,7 +130,7 @@ def _format_evidence_ref(ref) -> str:
 def render_all(config: Config) -> RenderResult:
     """Render eligible records deterministically without writing output."""
     store = Store(config)
-    memories = _active(config, store.all_memories())
+    memories = _active(config, store.all_memories(), config.root)
     linked: dict[str, list[tuple[Memory, str]]] = {}
     root: dict[str, list[tuple[Memory, str]]] = {k: [] for k in ROOT_SECTIONS}
     nested: dict[str, list[tuple[Memory, str]]] = {}

@@ -1,15 +1,18 @@
 # Memoryledger
 
-Memoryledger is an auditable long-term project-memory ledger and deterministic
-`AGENTS.md` renderer. Durable canonical memory lives in Ledgercore-managed
-schema-3 storage; `AGENTS.md` and owned linked documents are derived output.
+MemoryLedger is a repository-local truth-maintenance and task-scoped recall layer.
+Its canonical records preserve non-derivable project rationale, while the
+renderer-centric `AGENTS.md` workflow remains available as legacy compatibility.
+See [Product direction](concepts/product-direction.md) for the rationale, roadmap,
+success measures, and archive criteria.
 
 ```{warning}
-Do not edit generated `AGENTS.md` files or marker-owned linked documents
-directly. Update memory records, review them, build, and export instead.
+The renderer-era export surface remains legacy compatibility. Do not edit
+generated `AGENTS.md` files or marker-owned linked documents directly. Update and
+review records before building or exporting those derived outputs.
 ```
 
-## Five-command quick start
+## Legacy renderer quick start
 
 ```bash
 memoryledger init

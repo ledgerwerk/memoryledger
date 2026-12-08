@@ -5,15 +5,40 @@ title: Durable state invariants
 status: accepted
 priority: 100
 scope: global
-scope_path: ""
+scope_path: ''
 render_target: root_agents
 source: cli
 created_version: 2
-modified_version: 2
+modified_version: 20
 tags: []
-origin: ""
-origin_hash: ""
-section: ""
+origin: ''
+origin_hash: ''
+section: ''
+validity_status: stale
+anchors:
+- kind: path
+  path: .memoryledger
+  symbol: ''
+  fingerprint: ''
+  excerpt: ''
+  line_start: null
+  line_end: null
+  ref: ''
+relations:
+  supersedes: []
+  contradicts: []
+  refines: []
+verified_at: ''
+verified_against_commit: ''
+evidence:
+- kind: file
+  title: MemoryLedger vNext reassessment
+  uri: MEMORYLEDGER_VNEXT_REASSESSMENT.md
+  excerpt: memory-0005 references legacy .memoryledger paths that no longer exist.
+  content_hash: ''
+  line_start: null
+  line_end: null
+  timestamp: ''
 ---
 
 - Treat `.memoryledger/` as durable project state.

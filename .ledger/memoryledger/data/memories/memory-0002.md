@@ -2,18 +2,36 @@
 id: memory-0002
 kind: semantic
 title: Important code surfaces
-status: accepted
+status: archived
 priority: 100
 scope: global
-scope_path: ""
+scope_path: ''
 render_target: root_agents
 source: cli
 created_version: 2
-modified_version: 2
+modified_version: 10
 tags: []
-origin: ""
-origin_hash: ""
-section: ""
+origin: ''
+origin_hash: ''
+section: ''
+validity_status: active
+anchors: []
+relations:
+  supersedes:
+  - memory-0001
+  contradicts: []
+  refines: []
+verified_at: ''
+verified_against_commit: ''
+evidence:
+- kind: user_approval
+  title: Supersession decision
+  uri: memory:memory-0002#supersedes-memory-0001
+  excerpt: The project selected a new canonical identity.
+  content_hash: ''
+  line_start: null
+  line_end: null
+  timestamp: ''
 ---
 
 Use the owning layer before editing:

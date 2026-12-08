@@ -13,7 +13,7 @@ def _legacy_fixture(root: Path) -> Path:
     root.mkdir()
     (root / ".ledger").mkdir()
     (root / ".ledger/ledger.toml").write_text(
-        f'''schema_version = 3
+        f"""schema_version = 3
 
 [project]
 uuid = "{CANONICAL_UUID}"
@@ -28,10 +28,10 @@ root = "../ledger"
 
 [ledgers.documentledger.mounts.data]
 storage = "project"
-'''
+"""
     )
     (root / "memoryledger.toml").write_text(
-        f'''[ledger]
+        f"""[ledger]
 code = "ml"
 
 [project]
@@ -40,7 +40,7 @@ uuid = "{LEGACY_UUID}"
 
 [storage]
 memoryledger_dir = ".memoryledger"
-'''
+"""
     )
     memory = root / ".memoryledger/memories/memory-0001.md"
     memory.parent.mkdir(parents=True)

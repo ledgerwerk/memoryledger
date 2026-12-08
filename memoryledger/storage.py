@@ -22,6 +22,7 @@ from .models import (
     Config,
     EvidenceRef,
     Memory,
+    MemoryAnchor,
     RenderConfig,
     TemplatePolicy,
 )
@@ -141,7 +142,7 @@ def _parse_template_policy(data: dict[str, Any]) -> TemplatePolicy:
 def default_config_text(project_name: str, memoryledger_dir: str) -> str:
     """Render legacy-compatible configuration text for initialization or migration."""
     project_uuid = str(uuid.uuid4())
-    return f'''[ledger]
+    return f"""[ledger]
 code = "ml"
 name = "memoryledger"
 version = 0
@@ -168,7 +169,7 @@ sort_order = ["rule", "procedure", "semantic", "learning", "episode", "document"
 allow_run_html = true
 allow_current_run = true
 default_review_status = "candidate"
-'''
+"""
 
 
 def find_config(start: Path | None = None) -> Path | None:
@@ -423,6 +424,9 @@ class Store:
         origin_hash: str = "",
         section: str = "",
         evidence_refs: list[EvidenceRef] | None = None,
+        review_status: str = "candidate",
+        validity_status: str = "active",
+        anchors: list[MemoryAnchor] | None = None,
     ) -> Memory:
         self.ensure_initialized()
         version = self.ledger_version() + 1
@@ -439,6 +443,9 @@ class Store:
             origin_hash=origin_hash,
             section=section,
             evidence_refs=evidence_refs,
+            review_status=review_status,
+            validity_status=validity_status,
+            anchors=anchors,
             version=version,
         )
         self.set_ledger_version(version)
@@ -461,6 +468,9 @@ class Store:
         origin_hash: str = "",
         section: str = "",
         evidence_refs: list[EvidenceRef] | None = None,
+        review_status: str = "candidate",
+        validity_status: str = "active",
+        anchors: list[MemoryAnchor] | None = None,
         version: int | None = None,
     ) -> Memory:
         current = version if version is not None else max(1, self.ledger_version())
@@ -468,7 +478,7 @@ class Store:
             "memory-pending",
             kind,
             title,
-            "candidate",
+            review_status,
             100,
             scope,
             scope_path,
@@ -481,6 +491,8 @@ class Store:
             origin_hash,
             section,
             evidence_refs or [],
+            validity_status=validity_status,
+            anchors=anchors or [],
         )
         validate_scope_path(self.config.root, scope_path)
         validate_memory(memory, content, evidence, self.config.root)
@@ -519,6 +531,75 @@ class Store:
             reason,
         )
         return new
+
+    def supersede(
+        self, old_id: str, replacement_id: str, reason: str
+    ) -> tuple[Memory, Memory]:
+        if not reason.strip():
+            raise MemoryledgerError("MISSING_REASON", "supersession requires a reason")
+        if old_id == replacement_id:
+            raise MemoryledgerError(
+                "INVALID_SUPERSESSION", "a memory cannot supersede itself"
+            )
+        self.ensure_initialized()
+        old = self.get(old_id)
+        replacement = self.get(replacement_id)
+        if old.status != "accepted" or old.validity_status != "active":
+            raise MemoryledgerError(
+                "INVALID_SUPERSESSION",
+                "only an accepted active memory can be superseded",
+            )
+        if replacement.status != "accepted" or replacement.validity_status != "active":
+            raise MemoryledgerError(
+                "INVALID_REPLACEMENT", "replacement must be accepted and active"
+            )
+
+        version = self.ledger_version() + 1
+        old_ref = EvidenceRef(
+            kind="user_approval",
+            title="Superseded by replacement",
+            uri=f"memory:{old_id}#superseded-by-{replacement_id}",
+            excerpt=reason.strip(),
+        )
+        replacement_ref = EvidenceRef(
+            kind="user_approval",
+            title="Supersession decision",
+            uri=f"memory:{replacement_id}#supersedes-{old_id}",
+            excerpt=reason.strip(),
+        )
+        updated_replacement = replace(
+            replacement,
+            modified_version=version,
+            evidence_refs=[*replacement.evidence_refs, replacement_ref],
+            relations=replace(
+                replacement.relations,
+                supersedes=list(
+                    dict.fromkeys([*replacement.relations.supersedes, old_id])
+                ),
+            ),
+        )
+        updated_old = replace(
+            old,
+            modified_version=version,
+            validity_status="superseded",
+            evidence_refs=[*old.evidence_refs, old_ref],
+        )
+        self.set_ledger_version(version)
+        self.write(
+            updated_replacement,
+            self.read_content(replacement_id),
+            self.read_evidence(replacement_id)
+            + f"\nSupersedes {old_id}: {reason.strip()}\n",
+            reason,
+        )
+        self.write(
+            updated_old,
+            self.read_content(old_id),
+            self.read_evidence(old_id)
+            + f"\nSuperseded by {replacement_id}: {reason.strip()}\n",
+            reason,
+        )
+        return updated_old, updated_replacement
 
     def update_content(
         self,

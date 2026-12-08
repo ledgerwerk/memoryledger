@@ -2,18 +2,26 @@
 id: memory-0010
 kind: rule
 title: Docs and skill rules
-status: accepted
+status: archived
 priority: 100
 scope: global
-scope_path: ""
+scope_path: ''
 render_target: root_agents
 source: cli
 created_version: 2
-modified_version: 2
+modified_version: 15
 tags: []
-origin: ""
-origin_hash: ""
-section: ""
+origin: ''
+origin_hash: ''
+section: ''
+validity_status: active
+anchors: []
+relations:
+  supersedes: []
+  contradicts: []
+  refines: []
+verified_at: ''
+verified_against_commit: ''
 ---
 
 - Docs, examples, and skill files must agree.

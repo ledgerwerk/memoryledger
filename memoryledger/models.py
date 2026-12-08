@@ -4,8 +4,35 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal
 
-KINDS = ("rule", "learning", "episode", "procedure", "semantic", "document", "local")
+LEGACY_KINDS = (
+    "rule",
+    "learning",
+    "episode",
+    "procedure",
+    "semantic",
+    "document",
+    "local",
+)
+VNEXT_KINDS = ("decision", "constraint", "lesson", "handoff")
+KINDS = (*LEGACY_KINDS, *VNEXT_KINDS)
 STATUSES = ("candidate", "accepted", "rejected", "archived")
+REVIEW_STATUSES = STATUSES
+VALIDITY_STATUSES = (
+    "active",
+    "stale",
+    "needs_review",
+    "superseded",
+    "retracted",
+)
+ANCHOR_KINDS = (
+    "path",
+    "file_hash",
+    "excerpt",
+    "python_symbol",
+    "git",
+    "user_decision",
+    "issue",
+)
 SCOPES = ("global", "repo", "directory", "file", "command", "workflow", "local")
 RENDER_TARGETS = ("root_agents", "linked_doc", "nested_agents", "none")
 EVIDENCE_KINDS = (
@@ -52,6 +79,62 @@ class EvidenceRef:
 
 
 @dataclass(frozen=True)
+class MemoryAnchor:
+    """A source or decision anchor used to verify a memory's applicability."""
+
+    kind: str
+    path: str = ""
+    symbol: str = ""
+    fingerprint: str = ""
+    excerpt: str = ""
+    line_start: int | None = None
+    line_end: int | None = None
+    ref: str = ""
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object]) -> MemoryAnchor:
+        raw_line_start = data.get("line_start")
+        raw_line_end = data.get("line_end")
+        return cls(
+            kind=str(data["kind"]),
+            path=str(data.get("path", "")),
+            symbol=str(data.get("symbol", "")),
+            fingerprint=str(data.get("fingerprint", "")),
+            excerpt=str(data.get("excerpt", "")),
+            line_start=int(str(raw_line_start)) if raw_line_start is not None else None,
+            line_end=int(str(raw_line_end)) if raw_line_end is not None else None,
+            ref=str(data.get("ref", "")),
+        )
+
+
+@dataclass(frozen=True)
+class MemoryRelations:
+    """Explicit relations between durable memory claims."""
+
+    supersedes: list[str] = field(default_factory=list)
+    contradicts: list[str] = field(default_factory=list)
+    refines: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, object]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, object]) -> MemoryRelations:
+        def ids(name: str) -> list[str]:
+            raw = data.get(name, [])
+            return [str(value) for value in raw] if isinstance(raw, list) else []
+
+        return cls(
+            supersedes=ids("supersedes"),
+            contradicts=ids("contradicts"),
+            refines=ids("refines"),
+        )
+
+
+@dataclass(frozen=True)
 class Memory:
     """Durable memory metadata; Markdown content is stored separately."""
 
@@ -72,6 +155,12 @@ class Memory:
     section: str = ""
     evidence_refs: list[EvidenceRef] = field(default_factory=list)
 
+    validity_status: str = "active"
+    anchors: list[MemoryAnchor] = field(default_factory=list)
+    relations: MemoryRelations = field(default_factory=MemoryRelations)
+    verified_at: str = ""
+    verified_against_commit: str = ""
+
     @property
     def version(self) -> int:
         return self.modified_version
@@ -85,6 +174,10 @@ class Memory:
         tags = raw_tags if isinstance(raw_tags, list) else []
         raw_refs = data.get("evidence_refs", data.get("evidence", []))
         refs = raw_refs if isinstance(raw_refs, list) else []
+        raw_anchors = data.get("anchors", [])
+        anchors = raw_anchors if isinstance(raw_anchors, list) else []
+        raw_relations = data.get("relations", {})
+        relations = raw_relations if isinstance(raw_relations, dict) else {}
         legacy_version = int(str(data.get("version", 1)))
         return cls(
             id=str(data["id"]),
@@ -105,6 +198,15 @@ class Memory:
             evidence_refs=[
                 EvidenceRef.from_dict(ref) for ref in refs if isinstance(ref, dict)
             ],
+            validity_status=str(data.get("validity_status", "active")),
+            anchors=[
+                MemoryAnchor.from_dict(anchor)
+                for anchor in anchors
+                if isinstance(anchor, dict)
+            ],
+            relations=MemoryRelations.from_dict(relations),
+            verified_at=str(data.get("verified_at", "")),
+            verified_against_commit=str(data.get("verified_against_commit", "")),
         )
 
 

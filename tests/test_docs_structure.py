@@ -29,6 +29,7 @@ def test_requested_pages_and_build_paths_exist() -> None:
         "getting-started/installation.md",
         "getting-started/quickstart.md",
         "getting-started/first-project.md",
+        "concepts/product-direction.md",
         "concepts/memory-model.md",
         "concepts/lifecycle.md",
         "concepts/evidence.md",
@@ -94,3 +95,18 @@ def test_internal_markdown_links_have_local_targets() -> None:
                 continue
             target_path = (page.parent / target).with_suffix(".md")
             assert target_path.exists(), f"{page}: missing {target}"
+
+
+def test_product_direction_is_linked_and_records_success_and_archive_criteria() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    docs_index = (DOCS / "index.md").read_text(encoding="utf-8")
+    concepts_index = (DOCS / "concepts/index.md").read_text(encoding="utf-8")
+    direction = (DOCS / "concepts/product-direction.md").read_text(encoding="utf-8")
+
+    assert "docs/concepts/product-direction.md" in readme
+    assert "concepts/product-direction.md" in docs_index
+    assert "product-direction" in concepts_index
+    assert "renderer-centric product is legacy compatibility" in direction.lower()
+    assert "## Success measures" in direction
+    assert "## Archive criteria" in direction
+    assert "memoryledger export AGENTS.md" in direction

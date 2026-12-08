@@ -59,3 +59,124 @@ def test_explicit_sections_group_deterministically(runner, work) -> None:
     invoke_ok(runner, ["review", "accept", "memory-0001", "--reason", "Approved."])
     out = invoke_ok(runner, ["render", "--print"]).output
     assert "### Build" in out
+
+
+def test_render_excludes_stale_and_superseded_current_guidance(runner, work) -> None:
+    invoke_ok(runner, ["init"])
+
+    from memoryledger.models import Memory, MemoryAnchor, MemoryRelations
+    from memoryledger.storage import Store, load_config
+
+    store = Store(load_config(work))
+    records = [
+        (
+            Memory(
+                id="memory-0001",
+                kind="rule",
+                title="Current",
+                status="accepted",
+                priority=100,
+                scope="repo",
+                scope_path="",
+                render_target="root_agents",
+                source="test",
+                created_version=1,
+                modified_version=1,
+            ),
+            "Current rule.",
+        ),
+        (
+            Memory(
+                id="memory-0002",
+                kind="rule",
+                title="Stale validity",
+                status="accepted",
+                priority=100,
+                scope="repo",
+                scope_path="",
+                render_target="root_agents",
+                source="test",
+                created_version=1,
+                modified_version=1,
+                validity_status="stale",
+            ),
+            "Stale validity rule.",
+        ),
+        (
+            Memory(
+                id="memory-0003",
+                kind="rule",
+                title="Superseded",
+                status="accepted",
+                priority=100,
+                scope="repo",
+                scope_path="",
+                render_target="root_agents",
+                source="test",
+                created_version=1,
+                modified_version=1,
+                validity_status="superseded",
+            ),
+            "Superseded rule.",
+        ),
+        (
+            Memory(
+                id="memory-0004",
+                kind="rule",
+                title="Missing source",
+                status="accepted",
+                priority=100,
+                scope="repo",
+                scope_path="",
+                render_target="root_agents",
+                source="test",
+                created_version=1,
+                modified_version=1,
+                anchors=[MemoryAnchor(kind="path", path="missing.md")],
+            ),
+            "Missing source rule.",
+        ),
+        (
+            Memory(
+                id="memory-0005",
+                kind="rule",
+                title="Replacement",
+                status="accepted",
+                priority=100,
+                scope="repo",
+                scope_path="",
+                render_target="root_agents",
+                source="test",
+                created_version=1,
+                modified_version=1,
+                relations=MemoryRelations(supersedes=["memory-0006"]),
+            ),
+            "Replacement rule.",
+        ),
+        (
+            Memory(
+                id="memory-0006",
+                kind="rule",
+                title="Supersession target",
+                status="accepted",
+                priority=100,
+                scope="repo",
+                scope_path="",
+                render_target="root_agents",
+                source="test",
+                created_version=1,
+                modified_version=1,
+            ),
+            "Old supersession rule.",
+        ),
+    ]
+    for memory, content in records:
+        store.write(memory, content, "Test evidence.", "Create render fixture.")
+
+    rendered = invoke_ok(runner, ["render", "--print"]).output
+    assert "Current rule." in rendered
+    assert "Stale validity rule." not in rendered
+    assert "Superseded rule." not in rendered
+    assert "Missing source rule." not in rendered
+    assert "Replacement rule." in rendered
+    assert "Old supersession rule." not in rendered

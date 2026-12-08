@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 from typer.main import get_command
 
@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from memoryledger.cli import app
-from memoryledger.command_catalog import CATALOG
+from memoryledger.cli import app  # noqa: E402
+from memoryledger.command_catalog import CATALOG  # noqa: E402
 
 OUTPUT = ROOT / "docs" / "reference" / "cli.md"
 MARKER = (
@@ -27,7 +27,15 @@ GROUPS = {
     "Rendering": {"preview", "build", "export", "finalize"},
     "Configuration": {"config"},
     "Schema": {"schema"},
-    "Memory": {"memory"},
+    "Memory": {
+        "memory",
+        "context",
+        "handoff",
+        "recall",
+        "remember",
+        "supersede",
+        "verify",
+    },
     "Review": {"review"},
     "Evidence": {"evidence"},
     "Import": {"import"},
@@ -103,8 +111,24 @@ def _group(path: str) -> str:
 
 
 def _canonical_type_name(parameter: Any) -> str:
-    type_name = getattr(parameter.type, "name", None) or parameter.param_type_name
-    return {"str": "text", "int": "integer"}.get(type_name, type_name)
+    parameter_type = getattr(parameter, "type", None)
+    type_name = getattr(parameter_type, "name", None)
+    if type_name is None:
+        descriptor = getattr(parameter, "type_descriptor", None)
+        annotation = getattr(descriptor, "annotation", None)
+        annotation_args = get_args(annotation)
+        if annotation_args:
+            annotation = next(
+                (arg for arg in annotation_args if arg is not type(None)),
+                annotation_args[0],
+            )
+        type_name = getattr(annotation, "__name__", None) or parameter.param_type_name
+    return {
+        "str": "text",
+        "int": "integer",
+        "Path": "path",
+        "bool": "boolean",
+    }.get(type_name, type_name)
 
 
 def _format_parameter(parameter: Any) -> str:

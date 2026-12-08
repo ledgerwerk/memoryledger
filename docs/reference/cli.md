@@ -11,6 +11,36 @@ Deprecated compatibility aliases are listed in [Deprecations](deprecations).
 
 ## Agents
 
+### `agents adapter`
+
+Print or safely export minimal instructions that point agents to task recall.
+
+- **Audience:** `agent`
+- **Stability:** `beta`
+- **Effect:** `workspace-write`
+- **Workspace:** `True`
+- **Target:** `optional`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger agents adapter`
+
+**Arguments and options**
+
+- `--output` — option; optional; type `path`; default `AGENTS.md`
+- `--print` — option; optional; type `boolean`; flag
+
+**Example**
+
+```bash
+memoryledger agents adapter
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
+
 ### `agents adopt`
 
 Adopt an existing AGENTS.md into memory records.
@@ -285,6 +315,132 @@ memoryledger import text
 See the adjacent command group and the [workflow guide](../guides/memory-workflow).
 
 ## Memory
+
+### `context`
+
+Build a budgeted Markdown context packet and stale warnings.
+
+- **Audience:** `both`
+- **Stability:** `beta`
+- **Effect:** `read`
+- **Workspace:** `True`
+- **Target:** `optional`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger context`
+
+**Arguments and options**
+
+- `--task` — option; required; type `text`
+- `--path` — option; optional; type `text`; default `[]`
+- `--symbol` — option; optional; type `text`; default `[]`
+- `--command` — option; optional; type `text`; default `[]`
+- `--workflow` — option; optional; type `text`; default `[]`
+- `--max-items` — option; optional; type `integer`; default `10`
+- `--budget-chars` — option; optional; type `integer`; default `2500`
+- `--explain-score` — option; optional; type `boolean`; flag
+
+**Example**
+
+```bash
+memoryledger context
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
+
+### `handoff close`
+
+Close a handoff while preserving its historical record.
+
+- **Audience:** `both`
+- **Stability:** `beta`
+- **Effect:** `workspace-write`
+- **Workspace:** `True`
+- **Target:** `optional`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger handoff close`
+
+**Arguments and options**
+
+- `handoff_id` — argument; required; type `text`
+
+**Example**
+
+```bash
+memoryledger handoff close
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
+
+### `handoff create`
+
+Create short-lived task state outside durable memory records.
+
+- **Audience:** `both`
+- **Stability:** `beta`
+- **Effect:** `workspace-write`
+- **Workspace:** `True`
+- **Target:** `none`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger handoff create`
+
+**Arguments and options**
+
+- `--task` — option; required; type `text`
+- `--text` — option; optional; type `text`
+- `--file` — option; optional; type `path`
+- `--stdin` — option; optional; type `boolean`; flag
+
+**Example**
+
+```bash
+memoryledger handoff create
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
+
+### `handoff show`
+
+Show a handoff without changing canonical state.
+
+- **Audience:** `both`
+- **Stability:** `beta`
+- **Effect:** `read`
+- **Workspace:** `True`
+- **Target:** `optional`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger handoff show`
+
+**Arguments and options**
+
+- `handoff_id` — argument; optional; type `text`
+
+**Example**
+
+```bash
+memoryledger handoff show
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
 
 ### `memory append`
 
@@ -600,6 +756,143 @@ Validate a memory record against all guardrails.
 
 ```bash
 memoryledger memory validate
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
+
+### `recall`
+
+Retrieve relevant active memories with deterministic scoring.
+
+- **Audience:** `both`
+- **Stability:** `beta`
+- **Effect:** `read`
+- **Workspace:** `True`
+- **Target:** `optional`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger recall`
+
+**Arguments and options**
+
+- `--query` — option; optional; type `text`; default ``
+- `--path` — option; optional; type `text`; default `[]`
+- `--symbol` — option; optional; type `text`; default `[]`
+- `--command` — option; optional; type `text`; default `[]`
+- `--workflow` — option; optional; type `text`; default `[]`
+- `--max-items` — option; optional; type `integer`; default `10`
+- `--budget-chars` — option; optional; type `integer`; default `4000`
+- `--explain-score` — option; optional; type `boolean`; flag
+
+**Example**
+
+```bash
+memoryledger recall
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
+
+### `remember`
+
+Capture a scoped vNext memory with explicit provenance.
+
+- **Audience:** `both`
+- **Stability:** `beta`
+- **Effect:** `workspace-write`
+- **Workspace:** `True`
+- **Target:** `none`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger remember`
+
+**Arguments and options**
+
+- `--type` — option; required; type `text`
+- `--summary` — option; required; type `text`
+- `--text` — option; optional; type `text`
+- `--file` — option; optional; type `path`
+- `--stdin` — option; optional; type `boolean`; flag
+- `--scope` — option; required; type `text`
+- `--scope-path` — option; optional; type `text`; default ``
+- `--source` — option; optional; type `text`; default `agent`
+- `--evidence-uri` — option; optional; type `text`; default ``
+- `--reason` — option; optional; type `text`; default ``
+- `--path` — option; optional; type `text`; default `[]`
+- `--symbol` — option; optional; type `text`; default `[]`
+- `--admission` — option; optional; type `text`; default `[]`
+
+**Example**
+
+```bash
+memoryledger remember
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
+
+### `supersede`
+
+Record a replacement relation and supersede the prior active claim.
+
+- **Audience:** `both`
+- **Stability:** `beta`
+- **Effect:** `workspace-write`
+- **Workspace:** `True`
+- **Target:** `optional`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger supersede`
+
+**Arguments and options**
+
+- `old_id` — argument; required; type `text`
+- `--by` — option; required; type `text`
+- `--reason` — option; required; type `text`
+
+**Example**
+
+```bash
+memoryledger supersede
+```
+
+**Related commands**
+
+See the adjacent command group and the [workflow guide](../guides/memory-workflow).
+
+### `verify`
+
+Check memory freshness anchors without modifying canonical state.
+
+- **Audience:** `both`
+- **Stability:** `beta`
+- **Effect:** `read`
+- **Workspace:** `True`
+- **Target:** `optional`
+- **JSON:** `True`
+
+**Usage**
+
+`memoryledger verify`
+
+**Arguments and options**
+
+- `memory_id` — argument; optional; type `text`
+
+**Example**
+
+```bash
+memoryledger verify
 ```
 
 **Related commands**
